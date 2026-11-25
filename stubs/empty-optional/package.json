@@ -1,0 +1,5 @@
+{
+  "name": "empty-optional",
+  "version": "1.0.0",
+  "description": "Stands in for the Agent SDK bundled Claude binary; Gargantua uses the user-installed claude.exe."
+}

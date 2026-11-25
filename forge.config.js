@@ -1,0 +1,82 @@
+const { FusesPlugin } = require('@electron-forge/plugin-fuses');
+const { FuseV1Options, FuseVersion } = require('@electron/fuses');
+
+module.exports = {
+  packagerConfig: {
+    asar: true,
+    // Our icon everywhere: Forge picks assets/icon.ico for the Windows exe.
+    icon: 'assets/icon',
+    executableName: 'gargantua',
+    // Ships the icons in resources/assets for the window, taskbar and notifications.
+    extraResource: ['assets'],
+    win32metadata: { CompanyName: 'kevin-250', ProductName: 'Gargantua', FileDescription: 'Gargantua' },
+    // Verify the cached Electron zip with the checksums the electron package ships, instead of fetching SHASUMS256.txt from GitHub.
+    download: { checksums: require('electron/checksums.json') },
+  },
+  rebuildConfig: {},
+  makers: [
+    {
+      name: '@electron-forge/maker-squirrel',
+      config: { setupIcon: 'assets/icon.ico' },
+    },
+    {
+      name: '@electron-forge/maker-zip',
+      platforms: ['darwin'],
+    },
+    {
+      name: '@electron-forge/maker-deb',
+      config: {},
+    },
+    {
+      name: '@electron-forge/maker-rpm',
+      config: {},
+    },
+  ],
+  hooks: {
+    // The UI is English only: drop Chromium's other 54 locale packs (~44 MB).
+    packageAfterExtract: async (_config, buildPath) => {
+      const fs = require('node:fs/promises');
+      const dir = require('node:path').join(buildPath, 'locales');
+      for (const f of await fs.readdir(dir)) if (f !== 'en-US.pak') await fs.rm(require('node:path').join(dir, f));
+    },
+  },
+  plugins: [
+    {
+      name: '@electron-forge/plugin-vite',
+      config: {
+        // `build` can specify multiple entry builds, which can be Main process, Preload scripts, Worker process, etc.
+        // If you are familiar with Vite configuration, it will look really familiar.
+        build: [
+          {
+            // `entry` is just an alias for `build.lib.entry` in the corresponding file of `config`.
+            entry: 'src/main/main.ts',
+            config: 'vite.main.config.mjs',
+            target: 'main',
+          },
+          {
+            entry: 'src/preload/preload.ts',
+            config: 'vite.preload.config.mjs',
+            target: 'preload',
+          },
+        ],
+        renderer: [
+          {
+            name: 'main_window',
+            config: 'vite.renderer.config.mjs',
+          },
+        ],
+      },
+    },
+    // Fuses are used to enable/disable various Electron functionality
+    // at package time, before code signing the application
+    new FusesPlugin({
+      version: FuseVersion.V1,
+      [FuseV1Options.RunAsNode]: false,
+      [FuseV1Options.EnableCookieEncryption]: true,
+      [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+      [FuseV1Options.EnableNodeCliInspectArguments]: false,
+      [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+      [FuseV1Options.OnlyLoadAppFromAsar]: true,
+    }),
+  ],
+};

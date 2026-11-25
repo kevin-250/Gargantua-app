@@ -1,0 +1,87 @@
+import { BookOpen, FilePen, Search, SquareTerminal, Wrench } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { AgentStatus } from '../../../shared/events';
+import type { Agent, GroupColor, ToolKind } from '../../model';
+
+/** Muted group colours: a tinted chip and a thin line. Everything else stays neutral. */
+export const GROUP_COLORS: Record<GroupColor, { chip: string; line: string; dot: string }> = {
+  grey: { chip: 'bg-zinc-500/12 text-zinc-700 dark:text-zinc-300', line: 'bg-zinc-400', dot: 'bg-zinc-400' },
+  orange: { chip: 'bg-orange-500/12 text-orange-800 dark:text-orange-300', line: 'bg-orange-400/80', dot: 'bg-orange-400' },
+  blue: { chip: 'bg-blue-500/12 text-blue-800 dark:text-blue-300', line: 'bg-blue-400/80', dot: 'bg-blue-400' },
+  green: { chip: 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-300', line: 'bg-emerald-400/80', dot: 'bg-emerald-400' },
+  purple: { chip: 'bg-violet-500/12 text-violet-800 dark:text-violet-300', line: 'bg-violet-400/80', dot: 'bg-violet-400' },
+  pink: { chip: 'bg-pink-500/12 text-pink-800 dark:text-pink-300', line: 'bg-pink-400/80', dot: 'bg-pink-400' },
+  red: { chip: 'bg-red-500/12 text-red-800 dark:text-red-300', line: 'bg-red-400/80', dot: 'bg-red-400' },
+  yellow: { chip: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', line: 'bg-yellow-400/80', dot: 'bg-yellow-400' },
+};
+
+const STATUS: Record<AgentStatus, { dot: string; label: string }> = {
+  starting: { dot: 'bg-zinc-400 motion-safe:animate-pulse', label: 'Starting' },
+  working: { dot: 'bg-foreground/70 motion-safe:animate-pulse', label: 'Working' },
+  waiting: { dot: 'bg-amber-500 motion-safe:animate-pulse', label: 'Waiting for you' },
+  done: { dot: 'bg-emerald-500', label: 'Done' },
+  error: { dot: 'bg-red-500', label: 'Error' },
+  stopped: { dot: 'bg-zinc-300 dark:bg-zinc-600', label: 'Stopped' },
+};
+
+export const statusLabel = (s: AgentStatus) => STATUS[s].label;
+
+export function StatusDot({ status, className }: { status: AgentStatus; className?: string }) {
+  return (
+    <span className={cn('inline-flex size-1.5 shrink-0 rounded-full', STATUS[status].dot, className)} title={STATUS[status].label}>
+      <span className="sr-only">{STATUS[status].label}</span>
+    </span>
+  );
+}
+
+export function AgentAvatar({ agent, size = 'md' }: { agent: Pick<Agent, 'name' | 'provider'>; size?: 'sm' | 'md' }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center rounded-md bg-muted font-medium text-muted-foreground',
+        size === 'md' ? 'size-6 text-[10px]' : 'size-5 text-[9px]',
+      )}
+      title={agent.provider}
+      aria-hidden
+    >
+      {agent.name.slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
+
+export const TOOL_ICON: Record<ToolKind, typeof BookOpen> = {
+  read: BookOpen,
+  edit: FilePen,
+  bash: SquareTerminal,
+  search: Search,
+  other: Wrench,
+};
+
+import claudeLogo from '../../assets/providers/claude.svg';
+import openaiLogo from '../../assets/providers/openai.svg';
+import geminiLogo from '../../assets/providers/googlegemini.svg';
+import cursorLogo from '../../assets/providers/cursor.svg';
+import type { ProviderId } from '../../../shared/events';
+
+const LOGOS: Partial<Record<ProviderId, { src: string; color: string }>> = {
+  claude: { src: claudeLogo, color: 'bg-[#D97757]' },
+  codex: { src: openaiLogo, color: 'bg-foreground' },
+  gemini: { src: geminiLogo, color: 'bg-[#3186FF]' },
+  cursor: { src: cursorLogo, color: 'bg-foreground' },
+};
+
+/** The provider's real logo, drawn as a mask so it follows the theme. */
+export function ProviderLogo({ provider, className }: { provider?: ProviderId; className?: string }) {
+  const logo = LOGOS[provider ?? 'claude'];
+  if (!logo) return <span className={cn('inline-block size-4 rounded bg-muted', className)} />;
+  return (
+    <span
+      role="img"
+      aria-label={provider}
+      className={cn('inline-block size-4 shrink-0', logo.color, className)}
+      style={{ mask: `url("${logo.src}") center / contain no-repeat`, WebkitMask: `url("${logo.src}") center / contain no-repeat` }}
+    />
+  );
+}
+
+export const formatTokens = (n = 0) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1_000_000).toFixed(1)}M`);

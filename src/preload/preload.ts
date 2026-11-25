@@ -1,0 +1,55 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { IPC, type GargantuaApi } from '../shared/ipc';
+
+const invoke = (ch: string, ...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
+const PUSH = { event: IPC.event, agentPatch: IPC.agentPatch, usage: IPC.usage, focusAgent: IPC.focusAgent, providerInstall: IPC.providerInstall } as const;
+
+const api: GargantuaApi = {
+  setTheme: (mode) => invoke(IPC.setTheme, mode),
+  pickFolder: () => invoke(IPC.pickFolder),
+  load: () => invoke(IPC.load),
+  saveSettings: (patch) => invoke(IPC.saveSettings, patch),
+  usageLog: (projectId) => invoke(IPC.usageLog, projectId),
+  installProvider: (id) => invoke(IPC.installProvider, id),
+  finishOnboarding: (r) => invoke(IPC.finishOnboarding, r),
+  resetOnboarding: () => invoke(IPC.resetOnboarding),
+  openDataFolder: () => invoke(IPC.openDataFolder),
+  improveAgent: (d) => invoke(IPC.improveAgent, d),
+  stopAll: () => invoke(IPC.stopAll),
+  processes: () => invoke(IPC.processes),
+  killProcess: (pid) => invoke(IPC.killProcess, pid),
+  trashAgentFile: (agentId) => invoke(IPC.trashAgentFile, agentId),
+  saveProjects: (p) => invoke(IPC.saveProjects, p),
+  providers: () => invoke(IPC.providers),
+  scanProject: (path) => invoke(IPC.scanProject, path),
+  firstCommit: (path) => invoke(IPC.firstCommit, path),
+  setupInfo: (path) => invoke(IPC.setupInfo, path),
+  writeSetup: (path, config) => invoke(IPC.writeSetup, path, config),
+  approveSetup: (path) => invoke(IPC.approveSetup, path),
+  start: (projectId, agentId) => invoke(IPC.start, projectId, agentId),
+  send: (agentId, text) => invoke(IPC.send, agentId, text),
+  respondPermission: (agentId, requestId, allow, always, answers) => invoke(IPC.permission, agentId, requestId, allow, always, answers),
+  stop: (agentId) => invoke(IPC.stop, agentId),
+  retrySetup: (projectId, agentId) => invoke(IPC.retrySetup, projectId, agentId),
+  transcript: (agentId) => invoke(IPC.transcript, agentId),
+  changes: (agentId) => invoke(IPC.changes, agentId),
+  merge: (projectId, agentId) => invoke(IPC.merge, projectId, agentId),
+  deleteCopy: (projectId, agentId, opts) => invoke(IPC.deleteCopy, projectId, agentId, opts),
+  importWorktree: (projectId, path, branch) => invoke(IPC.importWorktree, projectId, path, branch),
+  logout: () => invoke(IPC.logout),
+  setActiveAgent: (id) => ipcRenderer.send(IPC.activeAgent, id),
+  restart: () => invoke(IPC.restart),
+  agentSessions: (agentId) => invoke(IPC.agentSessions, agentId),
+  listSkills: (agentId) => invoke(IPC.listSkills, agentId),
+  addCodexSkill: (name) => invoke(IPC.addCodexSkill, name),
+  interrupt: (agentId) => invoke(IPC.interrupt, agentId),
+  useSession: (agentId, sessionId) => invoke(IPC.useSession, agentId, sessionId),
+  log: (level, msg, data) => ipcRenderer.send(IPC.log, level, msg, data),
+  on(channel: keyof typeof PUSH, cb: (arg: never) => void) {
+    const listener = (_e: IpcRendererEvent, arg: unknown) => cb(arg as never);
+    ipcRenderer.on(PUSH[channel], listener);
+    return () => ipcRenderer.removeListener(PUSH[channel], listener);
+  },
+};
+
+contextBridge.exposeInMainWorld('gargantua', api);

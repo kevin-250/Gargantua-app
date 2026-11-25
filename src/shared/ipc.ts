@@ -1,0 +1,163 @@
+import type { AgentEvent } from './events';
+import type {
+  SkillInfo,
+  PastSession,
+  OnboardingExtra,
+  Settings,
+  UsageEntry,
+  AgentRecord,
+  Changes,
+  ProjectRecord,
+  ProjectScan,
+  ProviderStatus,
+  SetupConfig,
+  SetupInfo,
+  UsageDay,
+} from './model';
+
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+/**
+ * Bump whenever main and renderer must change together. In dev the window hot-reloads but the main
+ * process does not, so the renderer compares this with main's copy and offers a restart on mismatch.
+ */
+export const API_VERSION = 9;
+
+export const IPC = {
+  setTheme: 'theme:set',
+  pickFolder: 'dialog:pick-folder',
+  load: 'store:load',
+  saveProjects: 'store:save-projects',
+  providers: 'providers:detect',
+  scanProject: 'project:scan',
+  firstCommit: 'project:first-commit',
+  setupInfo: 'setup:info',
+  writeSetup: 'setup:write',
+  approveSetup: 'setup:approve',
+  start: 'agent:start',
+  send: 'agent:send',
+  permission: 'agent:permission',
+  stop: 'agent:stop',
+  retrySetup: 'agent:retry-setup',
+  transcript: 'agent:transcript',
+  changes: 'agent:changes',
+  merge: 'agent:merge',
+  deleteCopy: 'agent:delete-copy',
+  importWorktree: 'agent:import-worktree',
+  logout: 'claude:logout',
+  activeAgent: 'ui:active-agent',
+  restart: 'app:restart',
+  agentSessions: 'agent:sessions',
+  listSkills: 'agent:skills',
+  addCodexSkill: 'skills:add-codex',
+  interrupt: 'agent:interrupt',
+  useSession: 'agent:use-session',
+  log: 'app:log',
+  saveSettings: 'settings:save',
+  usageLog: 'usage:log',
+  installProvider: 'providers:install',
+  finishOnboarding: 'onboarding:finish',
+  resetOnboarding: 'onboarding:reset',
+  openDataFolder: 'app:open-data-folder',
+  improveAgent: 'agent:improve',
+  stopAll: 'agents:stop-all',
+  processes: 'agents:processes',
+  killProcess: 'agents:kill-process',
+  trashAgentFile: 'agent:trash-file',
+  providerInstall: 'providers:install-progress',
+  // main → renderer
+  event: 'agent:event',
+  agentPatch: 'agent:patch',
+  usage: 'usage:update',
+  focusAgent: 'agent:focus',
+} as const;
+
+/** A coding-agent CLI process running on this PC (Running agents list). */
+export type AgentProcess = {
+  pid: number;
+  provider: 'claude' | 'codex' | 'gemini' | 'cursor' | 'opencode';
+  /** The --agent name, or the CLI's name. */
+  name: string;
+  /** gargantua = ours; desktop = a Claude desktop app session (maybe the user's live one). */
+  source: 'gargantua' | 'terminal' | 'desktop' | 'orphan' | 'other';
+  parentName?: string;
+  started: number;
+  memory: number;
+  /** Set for Gargantua's own agents: stop them with stop(agentId). */
+  agentId?: string;
+};
+export type KillResult = { ok: true } | { ok: false; reason: 'admin' | 'gone' | 'error'; message: string };
+
+export type MergeResult = { ok: true } | { ok: false; reason: 'dirty' | 'conflict' | 'error'; message: string };
+export type DeleteResult = { ok: true } | { ok: false; reason: 'uncommitted' | 'busy' | 'unmerged' | 'error'; message: string };
+
+/** Everything the renderer can reach, exposed as window.gargantua. */
+export interface GargantuaApi {
+  setTheme(mode: ThemeMode): Promise<void>;
+  pickFolder(): Promise<string | null>;
+
+  load(): Promise<{ projects: ProjectRecord[]; usageToday: UsageDay; settings: Settings; showOnboarding: boolean; version: string; apiVersion?: number }>;
+  /** Stops the agent's current turn (like Esc in the terminal). */
+  interrupt(agentId: string): Promise<void>;
+  /** Claude Code sessions this agent ran (terminal or Gargantua), newest first. */
+  agentSessions(agentId: string): Promise<PastSession[]>;
+  /** Skills the agent can use, from Claude (personal, project, plugins) and Codex. */
+  listSkills(agentId: string): Promise<SkillInfo[]>;
+  /** Copies a Codex skill into ~/.claude/skills; returns its Claude name. */
+  addCodexSkill(name: string): Promise<string>;
+  /** Points the agent at an existing Claude session (null = start a new one next time). */
+  useSession(agentId: string, sessionId: string | null): Promise<void>;
+  /** Stops agents and relaunches the app (used when main is older than the window). */
+  restart(): Promise<void>;
+  /** Writes a line to the action log (renderer errors and user actions). */
+  log(level: 'info' | 'warn' | 'error', msg: string, data?: Record<string, unknown>): void;
+  saveSettings(patch: Partial<Settings>): Promise<Settings>;
+  usageLog(projectId: string): Promise<UsageEntry[]>;
+  installProvider(id: string): Promise<{ ok: boolean; message?: string }>;
+  /** Saves the onboarding answers, marks it done, then registers in the background (never waits on the network). */
+  finishOnboarding(answers: { email: string; theme: ThemeMode; extra: OnboardingExtra }): Promise<void>;
+  /** Forgets that onboarding was done, so it shows again (Settings → About). */
+  resetOnboarding(): Promise<void>;
+  openDataFolder(): Promise<void>;
+  /** Polishes a draft agent's "How to work" text with the user's own Claude Code (claude -p). */
+  improveAgent(draft: { name: string; role: string; instructions: string }): Promise<string>;
+  /** Stops every running agent; returns how many were running. */
+  stopAll(): Promise<number>;
+  /** Coding-agent processes on this PC, including ones started outside Gargantua. */
+  processes(): Promise<AgentProcess[]>;
+  /** Stops one process from the latest processes() list (Gargantua's own via stop()). */
+  killProcess(pid: number): Promise<KillResult>;
+  /** Moves the agent's .claude/agents/<name>.md to the Recycle Bin; returns its path, or null if it has none. */
+  trashAgentFile(agentId: string): Promise<string | null>;
+  saveProjects(projects: ProjectRecord[]): Promise<void>;
+  providers(): Promise<ProviderStatus[]>;
+  scanProject(path: string): Promise<ProjectScan>;
+  firstCommit(path: string): Promise<{ ok: boolean; message?: string }>;
+
+  setupInfo(projectPath: string): Promise<SetupInfo>;
+  writeSetup(projectPath: string, config: SetupConfig): Promise<void>;
+  approveSetup(projectPath: string): Promise<void>;
+
+  /** Starts (or resumes) an agent; creates its worktree and runs setup first when needed. */
+  start(projectId: string, agentId: string): Promise<void>;
+  send(agentId: string, text: string): Promise<void>;
+  /** answers: replies to an AskUserQuestion card (question text → chosen label(s) or typed text). */
+  respondPermission(agentId: string, requestId: string, allow: boolean, always?: boolean, answers?: Record<string, string>): Promise<void>;
+  stop(agentId: string): Promise<void>;
+  retrySetup(projectId: string, agentId: string): Promise<void>;
+  transcript(agentId: string): Promise<AgentEvent[]>;
+
+  changes(agentId: string): Promise<Changes>;
+  merge(projectId: string, agentId: string): Promise<MergeResult>;
+  deleteCopy(projectId: string, agentId: string, opts: { force?: boolean; deleteBranch?: boolean }): Promise<DeleteResult>;
+  importWorktree(projectId: string, path: string, branch: string): Promise<AgentRecord>;
+  logout(): Promise<{ ok: boolean; message: string }>;
+  /** Tells main which agent is on screen, so it skips notifying about it. */
+  setActiveAgent(agentId: string | null): void;
+
+  on(channel: 'event', cb: (e: AgentEvent) => void): () => void;
+  on(channel: 'agentPatch', cb: (p: { agentId: string; patch: Partial<AgentRecord> }) => void): () => void;
+  on(channel: 'usage', cb: (u: UsageDay) => void): () => void;
+  on(channel: 'focusAgent', cb: (agentId: string) => void): () => void;
+  on(channel: 'providerInstall', cb: (p: { id: string; line?: string; state: 'running' | 'done' | 'failed' }) => void): () => void;
+}

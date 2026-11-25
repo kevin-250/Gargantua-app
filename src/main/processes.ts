@@ -1,0 +1,89 @@
+import { execFile } from 'node:child_process';
+import type { AgentProcess } from '../shared/ipc';
+
+/** One Win32_Process row, as the PowerShell query below returns it. */
+export type ProcRow = { pid: number; ppid: number; name: string; exe: string | null; cmd: string | null; created: number; mem: number };
+
+const TERMINALS = new Set(['cmd.exe', 'powershell.exe', 'pwsh.exe', 'windowsterminal.exe', 'conhost.exe', 'openconsole.exe', 'bash.exe', 'sh.exe']);
+
+/** Which coding-agent CLI a process is, or null. The Claude desktop app (WindowsApps / AnthropicClaude) is never one. */
+export function agentKind(p: Pick<ProcRow, 'name' | 'exe' | 'cmd'>): AgentProcess['provider'] | null {
+  const name = p.name.toLowerCase();
+  const exe = (p.exe ?? '').toLowerCase();
+  const cmd = (p.cmd ?? '').toLowerCase().replaceAll('\\', '/');
+  if (name === 'claude.exe') return /\\windowsapps\\|\\anthropicclaude\\/.test(exe) || cmd.includes('--type=') ? null : 'claude';
+  if (name === 'codex.exe') return 'codex';
+  if (name.startsWith('cursor-agent')) return 'cursor';
+  if (name === 'opencode.exe') return 'opencode';
+  if (name === 'node.exe') {
+    if (cmd.includes('@anthropic-ai/claude-code')) return 'claude';
+    if (cmd.includes('@openai/codex')) return 'codex';
+    if (cmd.includes('@google/gemini-cli')) return 'gemini';
+    if (cmd.includes('cursor-agent')) return 'cursor';
+    if (cmd.includes('opencode-ai')) return 'opencode';
+  }
+  return null;
+}
+
+const LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', cursor: 'Cursor Agent', opencode: 'opencode' } as const;
+
+/**
+ * Process rows → agent rows. `own` maps PIDs of Gargantua's running agents to their agent id;
+ * `self` is this Gargantua's main PID. Agents started by another agent are left out: stopping the parent stops them.
+ */
+export function classify(rows: ProcRow[], self: number, own: Map<number, string>): AgentProcess[] {
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  const out: AgentProcess[] = [];
+  for (const r of rows) {
+    const provider = agentKind(r);
+    if (!provider) continue;
+    const parent = byPid.get(r.ppid);
+    if (parent && agentKind(parent)) continue;
+    const agent = /--agent[ =]"?([^\s"]+)/.exec(r.cmd ?? '')?.[1];
+    const pname = parent?.name.toLowerCase() ?? '';
+    const source: AgentProcess['source'] =
+      own.has(r.pid) || r.ppid === self ? 'gargantua'
+      // A reused PID can make a dead parent look alive: a parent must be older than its child.
+      : !parent || parent.created > r.created ? 'orphan'
+      : pname === 'claude.exe' ? 'desktop'
+      : TERMINALS.has(pname) ? 'terminal'
+      : 'other';
+    out.push({
+      pid: r.pid,
+      provider,
+      name: agent ?? LABEL[provider],
+      source,
+      parentName: parent?.name,
+      started: r.created,
+      memory: r.mem,
+      agentId: own.get(r.pid),
+    });
+  }
+  return out.sort((a, b) => b.started - a.started);
+}
+
+const PS = (script: string) =>
+  new Promise<string>((resolve, reject) =>
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20_000, maxBuffer: 32 << 20 }, (err, out) =>
+      err ? reject(err) : resolve(out),
+    ),
+  );
+
+const QUERY = (filter = '') =>
+  `Get-CimInstance Win32_Process ${filter} | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; ppid=$_.ParentProcessId; name=$_.Name; exe=$_.ExecutablePath; cmd=$_.CommandLine; created=([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(); mem=$_.WorkingSetSize } } | ConvertTo-Json -Compress`;
+
+/** Every process on the PC (read-only, ~1–2 s). */
+export async function listProcesses(filter?: string): Promise<ProcRow[]> {
+  const out = (await PS(QUERY(filter))).trim();
+  if (!out) return [];
+  const v = JSON.parse(out) as ProcRow | ProcRow[];
+  return Array.isArray(v) ? v : [v];
+}
+
+/** taskkill the tree; "admin" when Windows refuses (the process runs elevated). */
+export const taskkill = (pid: number) =>
+  new Promise<{ ok: true } | { ok: false; reason: 'admin' | 'error'; message: string }>((resolve) =>
+    execFile('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 20_000 }, (err, _out, stderr) =>
+      resolve(!err ? { ok: true } : /access is denied|acc[eè]s refus/i.test(stderr) ? { ok: false, reason: 'admin', message: stderr.trim() } : { ok: false, reason: 'error', message: (stderr || err.message).trim() }),
+    ),
+  );
