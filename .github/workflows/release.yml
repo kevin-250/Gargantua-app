@@ -14,8 +14,8 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 26, cache: npm }
       - run: npm ci
       - run: npm run typecheck
@@ -25,14 +25,14 @@ jobs:
       - name: Package and build the installer
         shell: cmd
         run: installer\build-installer.bat
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: windows, path: out/installer/*.exe, if-no-files-found: error }
 
   macos:
     runs-on: macos-latest # Apple Silicon
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 26, cache: npm }
       - run: npm ci
       - run: npm run typecheck
@@ -49,14 +49,14 @@ jobs:
         run: |
           npx electron-forge make --platform=darwin --arch=arm64
           npx electron-forge make --platform=darwin --arch=x64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: macos, path: out/make/zip/darwin/**/*.zip, if-no-files-found: error }
 
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 26, cache: npm }
       - name: Packaging tools (rpm for Fedora, fpm + zstd for Arch)
         run: |
@@ -66,9 +66,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Build .rpm (Fedora) and .deb
+      - name: Build .deb (this also packages the app into out/Gargantua-linux-x64)
         run: npx electron-forge make --platform=linux --arch=x64
-      - name: Build the Arch package (.pkg.tar.zst) from the same app files
+      - name: Build the Fedora (.rpm) and Arch (.pkg.tar.zst) packages from the same app files
         run: |
           VER=$(node -p "require('./package.json').version")
           rm -rf pkg && mkdir -p pkg/opt pkg/usr/bin pkg/usr/share/applications pkg/usr/share/pixmaps
@@ -77,15 +77,14 @@ jobs:
           ln -s /opt/Gargantua/gargantua pkg/usr/bin/gargantua
           cp assets/icon.png pkg/usr/share/pixmaps/gargantua.png
           printf '[Desktop Entry]\nType=Application\nName=Gargantua\nComment=Manage CLI coding agents per project\nExec=/opt/Gargantua/gargantua %%U\nIcon=gargantua\nCategories=Development;\nTerminal=false\n' > pkg/usr/share/applications/gargantua.desktop
-          fpm -s dir -t pacman -n gargantua -v "$VER" --iteration 1 -a x86_64 \
-            --description "Manage CLI coding agents per project" --url https://github.com/kevin-250/Gargantua-app --license MIT \
-            -d gtk3 -d nss -d alsa-lib -d libxss -d libxtst -d xdg-utils \
-            -C pkg -p "out/make/gargantua-$VER-1-x86_64.pkg.tar.zst" .
-      - uses: actions/upload-artifact@v4
+          META=(-n gargantua -v "$VER" --iteration 1 -a x86_64 --description "Manage CLI coding agents per project" --url https://github.com/kevin-250/Gargantua-app --license MIT -C pkg)
+          fpm -s dir -t pacman "${META[@]}" -d gtk3 -d nss -d alsa-lib -d libxss -d libxtst -d xdg-utils -p "out/make/gargantua-$VER-1-x86_64.pkg.tar.zst" .
+          fpm -s dir -t rpm "${META[@]}" -d gtk3 -d nss -d alsa-lib -d libXScrnSaver -d libXtst -d xdg-utils --rpm-os linux -p "out/make/gargantua-$VER-1.x86_64.rpm" .
+      - uses: actions/upload-artifact@v5
         with:
           name: linux
           path: |
-            out/make/rpm/**/*.rpm
+            out/make/*.rpm
             out/make/deb/**/*.deb
             out/make/*.pkg.tar.zst
           if-no-files-found: error
@@ -96,17 +95,17 @@ jobs:
     runs-on: ubuntu-latest
     container: fedora:latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with: { name: linux }
       - run: dnf install -y $(find . -name '*.rpm')
-      - run: test -x /usr/bin/gargantua && ! ldd /usr/lib/gargantua/gargantua | grep 'not found'
+      - run: test -x /usr/bin/gargantua && ! ldd /opt/Gargantua/gargantua | grep 'not found'
 
   check-arch:
     needs: linux
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with: { name: linux }
       - run: pacman -Syu --noconfirm && pacman -U --noconfirm $(find . -name '*.pkg.tar.zst')
       - run: test -x /usr/bin/gargantua && ! ldd /opt/Gargantua/gargantua | grep 'not found'
@@ -116,7 +115,7 @@ jobs:
     needs: [windows, macos, linux, check-fedora, check-arch]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with: { path: dist }
       - name: Publish the GitHub Release
         env:

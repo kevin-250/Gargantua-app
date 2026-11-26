@@ -27,7 +27,12 @@ OutputDir=..\out\installer
 OutputBaseFilename=Gargantua-Setup-{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
+#if Ver < 0x07000000
+; Inno Setup 6's compiler is 32-bit: 4 threads at ultra64 run it out of memory (GitHub's Windows machines have 6).
+LZMANumBlockThreads=1
+#else
 LZMANumBlockThreads=4
+#endif
 ; Closes a running Gargantua before files are replaced on upgrade.
 CloseApplications=yes
 
