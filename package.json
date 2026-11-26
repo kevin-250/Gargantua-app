@@ -71,14 +71,14 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "@anthropic-ai/claude-agent-sdk-win32-x64": "file:./stubs/empty-optional",
-    "@anthropic-ai/claude-agent-sdk-win32-arm64": "file:./stubs/empty-optional",
-    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "file:./stubs/empty-optional",
-    "@anthropic-ai/claude-agent-sdk-darwin-x64": "file:./stubs/empty-optional",
-    "@anthropic-ai/claude-agent-sdk-linux-x64": "file:./stubs/empty-optional",
-    "@anthropic-ai/claude-agent-sdk-linux-arm64": "file:./stubs/empty-optional",
-    "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "file:./stubs/empty-optional",
-    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-win32-x64": "file:../../../stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-win32-arm64": "file:../../../stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "file:../../../stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-darwin-x64": "file:../../../stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "file:../../../stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64": "file:../../../stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "file:../../../stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "file:../../../stubs/empty-optional",
     "extract-zip": {
       "yauzl": "^3.4.0"
     }
