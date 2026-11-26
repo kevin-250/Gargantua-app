@@ -12,6 +12,8 @@ import * as g from '../git';
 import { runSetup, runTeardown, type SetupEnv } from '../setup';
 import { addUsage, saveStore, store } from '../store';
 import { claudeAdapter, killTree } from './claude';
+import { codexAdapter } from './codex';
+import { geminiAdapter } from './gemini';
 import { errText, log } from '../log';
 
 /** Agent events in the log: types, statuses, tool names and errors, never message or file contents. */
@@ -26,13 +28,13 @@ function logEvent(name: string, e: AgentEvent) {
   else if (e.type === 'ended') log('info', 'agent', 'process ended', { agent: name });
 }
 import { rescanSoon } from '../indexer';
-import { listSkills } from '../skills';
+import { listSkills, RECOMMENDED } from '../skills';
 import { detect as detectProvider, PROVIDERS } from '../providers';
 import type { AgentAdapter, AgentHandle, TeamBridge } from './types';
 
 const ICON = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '../..'), 'assets', 'icon.png');
 
-const ADAPTERS: Record<string, AgentAdapter> = { claude: claudeAdapter };
+const ADAPTERS: Record<string, AgentAdapter> = { claude: claudeAdapter, codex: codexAdapter, gemini: geminiAdapter };
 
 type Running = { handle: AgentHandle; ready: Promise<void>; projectId: string };
 const running = new Map<string, Running>();
@@ -75,7 +77,7 @@ async function patchAgent(agent: AgentRecord, patch: Partial<AgentRecord>) {
 export async function detectProviders(): Promise<ProviderStatus[]> {
   await claudeAdapter.detect(); // also remembers claude.exe's path for the SDK
   return Promise.all(
-    PROVIDERS.map(async (info) => ({ ...(await detectProvider(info)), supported: !!ADAPTERS[info.id], installCommand: info.installCommand })),
+    PROVIDERS.map(async (info) => ({ ...(await detectProvider(info)), supported: !!ADAPTERS[info.id], installCommand: info.installCommand, repo: info.repo })),
   );
 }
 
@@ -163,7 +165,23 @@ async function setup(project: ProjectRecord, agent: AgentRecord) {
   }
 }
 
-export async function startAgent(projectId: string, agentId: string) {
+const starting = new Map<string, Promise<void>>();
+
+/**
+ * Starts an agent once. Creating an agent and sending its first message both start it; without this the two
+ * raced past the `running` check (set only after the copy is made) and launched two Claude processes.
+ */
+export function startAgent(projectId: string, agentId: string): Promise<void> {
+  if (running.has(agentId)) return Promise.resolve();
+  let p = starting.get(agentId);
+  if (!p) {
+    p = startAgentNow(projectId, agentId).finally(() => starting.delete(agentId));
+    starting.set(agentId, p);
+  }
+  return p;
+}
+
+async function startAgentNow(projectId: string, agentId: string) {
   if (running.has(agentId)) return;
   const { project, agent } = findAgent(projectId, agentId);
   const adapter = ADAPTERS[agent.provider];
@@ -177,7 +195,7 @@ export async function startAgent(projectId: string, agentId: string) {
 
   // Agents made in the app get an agent file so they also work as `claude --agent <slug>` (not the supervisor, not imported ones).
   // Agents that already ran (made before managed files) only get one if the plain slug is free, so no duplicate appears.
-  if (agent.kind !== 'supervisor' && !agent.claudeAgent && !agent.managedFile) {
+  if (agent.provider === 'claude' && agent.kind !== 'supervisor' && !agent.claudeAgent && !agent.managedFile) {
     const slug = await createAgentFile(home, g.slugify(agent.name), agent, !agent.claudeSessionId).catch((e) => {
       log('warn', 'agent', 'agent file not written', { agent: agent.name, error: errText(e) });
       return null;
@@ -195,7 +213,7 @@ export async function startAgent(projectId: string, agentId: string) {
     await g.excludeLocally(repo, ['.claude/worktrees/', '.gemini/worktrees/']);
     if (agent.slot === undefined) await patchAgent(agent, { slot: nextSlot(project) });
     // The provider's own --worktree only when the agent lives at the repository root.
-    if (!sub && (await nativeWorktreeVerified())) {
+    if (!sub && agent.provider === 'claude' && (await nativeWorktreeVerified())) {
       nativeName = `${g.slugify(agent.name)}-${agent.id.slice(-4)}`;
     } else {
       const wt = await g.addAppWorktree(repo, agent.name);
@@ -219,9 +237,10 @@ export async function startAgent(projectId: string, agentId: string) {
     resumeId: agent.claudeSessionId,
     permissionMode: agent.permissionMode,
     worktreeName: nativeName,
-    team: agent.kind === 'supervisor' && !agent.claudeAgent ? teamBridge(project.id, agentId) : undefined,
+    team: agent.provider === 'claude' && agent.kind === 'supervisor' && !agent.claudeAgent ? teamBridge(project.id, agentId) : undefined,
     claudeAgent: agent.claudeAgent,
     skills: agent.skills,
+    ponytail: agent.ponytail ?? project.ponytail,
   });
 
   let markReady!: () => void;
@@ -405,7 +424,10 @@ export async function retrySetup(projectId: string, agentId: string) {
 /** Sessions this agent ran: same folder and same --agent, from the terminal or from Gargantua. */
 export async function agentSessions(agentId: string) {
   const { project, agent } = findAgentAnywhere(agentId);
+  const sessions = ADAPTERS[agent.provider]?.sessions;
   // Claude files sessions under the folder it runs in: for an agent with its own copy, that is the copy, not home.
+  if (sessions) return sessions(agent.cwd ?? agent.home ?? project.path, 20);
+  if (agent.provider !== 'claude') return [];
   return pastSessions(agent.cwd ?? agent.home ?? project.path, 20, agent.claudeAgent);
 }
 
@@ -424,7 +446,7 @@ export async function useSession(agentId: string, sessionId: string | null) {
 
 export async function transcript(agentId: string) {
   const { agent } = findAgentAnywhere(agentId);
-  return agent.claudeSessionId ? transcriptEvents(agentId, agent.claudeSessionId) : [];
+  return agent.claudeSessionId && agent.provider === 'claude' ? transcriptEvents(agentId, agent.claudeSessionId) : [];
 }
 
 export async function agentChanges(agentId: string) {
@@ -513,6 +535,24 @@ export function importWorktree(projectId: string, wtPath: string, branch: string
     await saveStore();
     return agent;
   })();
+}
+
+/** Installs a recommended plugin with Claude Code's own commands. Only on the user's click after a confirm. */
+export async function installClaudePlugin(id: string) {
+  const r = RECOMMENDED.find((x) => x.id === id);
+  if (!r?.plugin || !r.marketplace) throw new Error('This one is a separate program: open its page to install it.');
+  const det = await claudeAdapter.detect();
+  if (!det.path) throw new Error('Claude Code is not installed.');
+  const claude = (args: string[]) =>
+    new Promise<string>((resolve, reject) =>
+      execFile(det.path!, args, { windowsHide: true, timeout: 180_000 }, (err, out, errOut) => (err ? reject(new Error((errOut || out || err.message).trim())) : resolve(out.trim()))),
+    );
+  log('info', 'plugin', 'install', { id, plugin: r.plugin });
+  await claude(['plugin', 'marketplace', 'add', r.marketplace]).catch((e) => {
+    if (!/already/i.test(e.message)) throw e; // added before: fine
+  });
+  await claude(['plugin', 'install', r.plugin, '--scope', 'user']);
+  return `${r.name} is installed. New agents pick it up when they start.`;
 }
 
 export async function claudeLogout() {

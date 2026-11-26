@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { WizardSteps } from '@/components/wizard-steps';
-import type { ProjectScan } from '../../../shared/model';
+import { PonytailSelect, useHasPonytail } from '@/components/PonytailSelect';
+import type { PonytailLevel, ProjectScan } from '../../../shared/model';
 import { errMsg, useApp } from '../../state';
 
 const STEPS = ['Folder', 'What was found', 'Done'];
@@ -18,12 +19,15 @@ export function AddWorkspaceDialog() {
   const [scan, setScan] = useState<ProjectScan | null>(null);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(0);
+  const hasPonytail = useHasPonytail();
+  const [ponytail, setPonytail] = useState<PonytailLevel>('full');
 
   useEffect(() => {
     if (!addOpen) return;
     setStep(0);
     setPath(null);
     setScan(null);
+    setPonytail('full');
   }, [addOpen]);
 
   const roles = scan?.homes.flatMap((h) => h.roles.map((r) => ({ ...r, where: h.rel }))) ?? [];
@@ -39,6 +43,7 @@ export function AddWorkspaceDialog() {
       } else {
         const before = projects.find((p) => p.path.toLowerCase() === path.toLowerCase())?.agents.length ?? 0;
         const id = await actions.addProject(path);
+        if (hasPonytail) actions.setWorkspacePonytail(id, ponytail);
         setAdded(Math.max(0, (actions.agentCount(id) ?? 0) - before));
         setStep(2);
       }
@@ -99,6 +104,11 @@ export function AddWorkspaceDialog() {
             <dd>{scan.sessions.length >= 15 ? '15+' : scan.sessions.length}</dd>
             {existing && <dd className="col-span-2 text-muted-foreground">This folder is already a workspace; new agents in it are added.</dd>}
             <dd className="col-span-2 text-xs text-muted-foreground">Nothing starts until you message an agent.</dd>
+            {hasPonytail && (
+              <dd className="col-span-2 pt-1">
+                <PonytailSelect id="ws-ponytail" label="Ponytail for new agents" value={ponytail} onChange={setPonytail} />
+              </dd>
+            )}
           </dl>
         )}
 

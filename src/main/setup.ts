@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { SetupConfig, SetupInfo } from '../shared/model';
+import { shellCommand } from './platform';
 import { saveStore, store } from './store';
 
 const EMPTY: SetupConfig = { copy: [], setup: [], teardown: [] };
@@ -80,10 +81,11 @@ const envFor = (e: SetupEnv) => ({
   GARGANTUA_PORT: String(portFor(e.slot)),
 });
 
-/** Runs one configured command in cmd.exe (setup scripts are shell commands by nature). */
+/** Runs one configured command in the OS shell, cmd.exe or /bin/sh (setup scripts are shell commands by nature). */
 function runCommand(command: string, e: SetupEnv, onLine: (l: string) => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('cmd.exe', ['/d', '/s', '/c', command.replaceAll('$GARGANTUA_PORT', String(portFor(e.slot)))], {
+    const sh = shellCommand(command.replaceAll('$GARGANTUA_PORT', String(portFor(e.slot))));
+    const child = spawn(sh.file, sh.args, {
       cwd: e.workspace,
       env: envFor(e),
       windowsHide: true,

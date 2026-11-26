@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { PonytailSelect, useHasPonytail } from '@/components/PonytailSelect';
+import type { PonytailLevel } from '../../../shared/model';
 import { GitCommitHorizontal, TriangleAlert } from 'lucide-react';
 import { ProviderLogo } from './bits';
 import { toast } from 'sonner';
@@ -14,11 +16,12 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WizardSteps } from '@/components/wizard-steps';
 import { AGENT_TOOLS, agentFile } from '../../../shared/agentFile';
 import type { AgentRecord, ProjectScan, SetupInfo } from '../../../shared/model';
+import type { ProviderId } from '../../../shared/events';
 import { errMsg, isSupervisor, newId, supervisorFor, uiLog, useApp } from '../../state';
 
-type Draft = { name: string; role: string; instructions: string; model: string; tools: string[] };
+type Draft = { name: string; role: string; instructions: string; model: string; tools: string[]; provider: ProviderId };
 const STEPS = ['Agents', 'Roles', 'Options', 'Review'];
-const blank = (i: number): Draft => ({ name: i ? `Agent ${i + 1}` : 'Agent', role: '', instructions: '', model: 'default', tools: [] });
+const blank = (i: number, provider: ProviderId): Draft => ({ name: i ? `Agent ${i + 1}` : 'Agent', role: '', instructions: '', model: 'default', tools: [], provider });
 // Same slug rule as main (git.slugify); main picks the final free name when it writes the file.
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent';
 
@@ -60,11 +63,13 @@ export function AgentFields({ id, value: d, models, onChange, more }: { id: stri
 export function CreateAgentsDialog() {
   const { createOpen, project, providers, settingsData, actions } = useApp();
   const provider = project?.provider ?? settingsData?.defaultProvider ?? 'claude';
-  const models = providers.find((p) => p.id === provider)?.models ?? ['default'];
+  const modelsOf = (id: ProviderId) => providers.find((p) => p.id === id)?.models ?? ['default'];
   const [step, setStep] = useState(0);
-  const [drafts, setDrafts] = useState<Draft[]>([blank(0)]);
+  const [drafts, setDrafts] = useState<Draft[]>([blank(0, provider)]);
   const [worktree, setWorktree] = useState(true);
   const [withSupervisor, setWithSupervisor] = useState(false);
+  const ponytailInstalled = useHasPonytail();
+  const [ponytail, setPonytail] = useState<PonytailLevel>('full');
   const hasSupervisor = !!project?.agents.some(isSupervisor);
   const [scan, setScan] = useState<ProjectScan | null>(null);
   const [setup, setSetup] = useState<SetupInfo | null>(null);
@@ -92,15 +97,18 @@ export function CreateAgentsDialog() {
     if (!createOpen) return;
     refresh();
     setStep(0);
-    setDrafts([blank(0)]);
+    setDrafts([blank(0, provider)]);
     setImproved({});
     setReviewed(false);
     setWithSupervisor(false);
+    setPonytail(project?.ponytail ?? 'full');
     setWorktree(settingsData?.worktreesByDefault ?? true);
   }, [createOpen, project?.path]);
 
   const update = (i: number, patch: Partial<Draft>) => setDrafts((ds) => ds.map((d, j) => (j === i ? { ...d, ...patch } : d)));
-  const setCount = (n: number) => setDrafts((ds) => Array.from({ length: n }, (_, i) => ds[i] ?? blank(i)));
+  const setCount = (n: number) => setDrafts((ds) => Array.from({ length: n }, (_, i) => ds[i] ?? blank(i, ds[0]?.provider ?? provider)));
+  // Ponytail is a Claude Code plugin: only offered when a Claude agent is in the batch.
+  const hasPonytail = ponytailInstalled && drafts.some((d) => d.provider === 'claude');
   const sub = subRepos.find((r) => r.path === home);
   const repo = sub ? { isRepo: true, hasCommits: sub.hasCommits } : scan?.repo;
   const repoReady = !!repo?.isRepo && repo.hasCommits;
@@ -145,12 +153,13 @@ export function CreateAgentsDialog() {
         role: d.role.trim(),
         instructions: d.instructions.trim() || undefined,
         tools: d.tools.length ? d.tools : undefined,
-        provider,
+        provider: d.provider,
         model: d.model,
         permissionMode: settingsData?.permissionMode ?? 'auto',
         cwd: where,
         home,
         wantsWorktree: useCopies,
+        ...(hasPonytail && d.provider === 'claude' ? { ponytail } : {}),
       }));
       // Only when asked: a Supervisor you chat with that hands work to these agents.
       if (withSupervisor && !hasSupervisor) agents.unshift(supervisorFor(project, settingsData ?? undefined));
@@ -169,7 +178,7 @@ export function CreateAgentsDialog() {
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Create agents</DialogTitle>
-          <DialogDescription>{project ? `In ${project.name}. Each agent gets a .claude/agents file, so it also runs from the terminal.` : 'Add a workspace first.'}</DialogDescription>
+          <DialogDescription>{project ? `In ${project.name}. Each agent can run on its own CLI. Claude agents get a .claude/agents file, so they also run from the terminal.` : 'Add a workspace first.'}</DialogDescription>
         </DialogHeader>
         <WizardSteps steps={STEPS} current={step} />
 
@@ -199,7 +208,22 @@ export function CreateAgentsDialog() {
               drafts.map((d, i) => (
                 <fieldset key={i} className="space-y-3 rounded-md border p-3">
                   <legend className="px-1 text-sm font-medium">{d.name}</legend>
-                  <AgentFields id={String(i)} value={d} models={models} onChange={(p) => update(i, p)} />
+                  {/* Each agent picks its own CLI, so one team can mix Claude, Codex and Gemini. */}
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`provider-${i}`}>Runs on</Label>
+                    <Select value={d.provider} onValueChange={(v) => update(i, { provider: v as ProviderId, model: 'default' })}>
+                      <SelectTrigger id={`provider-${i}`} className="w-44"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {providers.map((p) => (
+                          <SelectItem key={p.id} value={p.id} disabled={!p.installed || !p.supported}>
+                            <ProviderLogo provider={p.id} className="size-4" /> {p.label}
+                            {!p.installed ? ' · not installed' : !p.supported ? ' · soon' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <AgentFields id={String(i)} value={d} models={modelsOf(d.provider)} onChange={(p) => update(i, p)} />
                 </fieldset>
               ))}
 
@@ -217,6 +241,7 @@ export function CreateAgentsDialog() {
                     <span className="text-xs text-muted-foreground">git repository inside {project?.name}</span>
                   </div>
                 )}
+                {hasPonytail && <PonytailSelect id="create-ponytail" value={ponytail} onChange={setPonytail} />}
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox checked={worktree} onCheckedChange={(v) => setWorktree(v === true)} />
                   Separate copy (git worktree) for each agent

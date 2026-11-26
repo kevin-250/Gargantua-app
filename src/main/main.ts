@@ -7,7 +7,8 @@ import { API_VERSION, IPC, type ThemeMode } from '../shared/ipc';
 import { errText, log, logFile, pruneLogs } from './log';
 import type { AgentRecord, ProjectRecord, Settings, SetupConfig } from '../shared/model';
 import * as agents from './agents/manager';
-import { addCodexSkill } from './skills';
+import { addCodexSkill, hasPonytail, listSkills, recommendedPlugins } from './skills';
+import { loadShellPath } from './platform';
 import { findAgentHomes, findDirs, isRepoDir, pastSessions, readRoles, syncAgentFile } from './claudeFiles';
 import { improveInstructions } from './improve';
 import * as g from './git';
@@ -312,6 +313,7 @@ handle(IPC.deleteCopy, (pid, aid, o) => {
 });
 handle(IPC.importWorktree, (pid, p, b) => agents.importWorktree(str(pid), str(p), str(b)));
 handle(IPC.logout, () => agents.claudeLogout());
+handle(IPC.quit, () => app.quit()); // before-quit stops every agent and its tools first
 ipcMain.on(IPC.activeAgent, (_e, id) => agents.setActiveAgent(typeof id === 'string' ? id : null));
 ipcMain.on(IPC.log, (_e, level, msg, data) => {
   const lv = level === 'error' || level === 'warn' ? level : 'info';
@@ -319,6 +321,15 @@ ipcMain.on(IPC.log, (_e, level, msg, data) => {
 });
 handle(IPC.agentSessions, (aid) => agents.agentSessions(str(aid)));
 handle(IPC.listSkills, (aid) => agents.agentSkills(str(aid)));
+handle(IPC.hasPonytail, () => hasPonytail());
+handle(IPC.recommendedPlugins, () => recommendedPlugins());
+handle(IPC.allSkills, () => listSkills());
+handle(IPC.installPlugin, (id) =>
+  agents.installClaudePlugin(str(id)).then(
+    (message) => ({ ok: true, message }),
+    (e) => ({ ok: false, message: errText(e) }),
+  ),
+);
 handle(IPC.addCodexSkill, (name) => addCodexSkill(str(name, 'skill name')));
 handle(IPC.interrupt, (aid) => agents.interruptAgent(str(aid)));
 handle(IPC.useSession, (aid, sid) => agents.useSession(str(aid), sid === null ? null : str(sid)));
@@ -337,7 +348,7 @@ handle(IPC.killProcess, async (pid) => {
   const seen = typeof pid === 'number' && Number.isInteger(pid) ? listed.get(pid) : undefined;
   if (!seen) throw new Error('Not in the running agents list');
   // Same PID, same exe and same start time, or it is another process that reused the PID.
-  const [now] = await listProcesses(`-Filter "ProcessId=${seen.pid}"`);
+  const [now] = await listProcesses(seen.pid);
   if (!now || now.created !== seen.created || now.exe !== seen.exe) {
     log('info', 'processes', 'stop skipped: already gone', { pid: seen.pid });
     return { ok: false, reason: 'gone', message: 'It already stopped.' };
@@ -379,9 +390,13 @@ const createWindow = () => {
     // .ico on Windows: crisp at every taskbar and title-bar size.
     icon: path.join(ASSETS, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#212121' : '#ffffff',
-    // Our own title bar (App.tsx); Windows keeps drawing the real min/max/close buttons (snap layouts work).
-    titleBarStyle: 'hidden',
-    titleBarOverlay: titleBarColors(),
+    // Each OS its own frame. Windows: our title bar (App.tsx) with the real min/max/close drawn over it (snap layouts work).
+    // macOS: our title bar with the traffic lights inside it. Linux: the window manager's own frame (title bars vary too much).
+    ...(process.platform === 'win32'
+      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: titleBarColors() }
+      : process.platform === 'darwin'
+        ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 12, y: (TITLEBAR_H - 14) / 2 } }
+        : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -390,8 +405,13 @@ const createWindow = () => {
     },
   });
   mainWindow.on('closed', () => (mainWindow = undefined));
+  // Links (a CLI's GitHub page) open in the user's browser, never inside the app. Only https.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
   nativeTheme.on('updated', () => {
-    mainWindow?.setTitleBarOverlay(titleBarColors());
+    if (process.platform === 'win32') mainWindow?.setTitleBarOverlay(titleBarColors());
     mainWindow?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#212121' : '#ffffff');
   });
 
@@ -411,6 +431,7 @@ app.whenReady().then(async () => {
   log('info', 'app', 'start', { version: app.getVersion(), apiVersion: API_VERSION, packaged: app.isPackaged, prepare: PREPARE, log: logFile() });
   void pruneLogs();
   if (PREPARE) return prepareAndExit();
+  await loadShellPath(); // macOS/Linux: the login shell's PATH, so claude, npm and git are found
   await loadStore();
   showOnboarding = FORCE_ONBOARDING || (app.isPackaged && needsOnboarding());
   void registerIfPending();
@@ -419,7 +440,8 @@ app.whenReady().then(async () => {
   setInterval(() => void heartbeatIfDue(), 3_600_000);
   await agents.reconcileWorktrees().catch(() => undefined);
   createWindow();
-  void startIndexer();
+  // After the window loads: on macOS the first scan brings up "allow access to Documents/Desktop/Downloads" prompts.
+  mainWindow?.webContents.once('did-finish-load', () => void startIndexer());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

@@ -21,7 +21,7 @@ export async function improveInstructions(d: { name: string; role: string; instr
   ].join('\n');
   // --tools "" = no tools: it only rewrites text.
   const args = ['-p', '--model', 'haiku', '--output-format', 'text', '--tools', ''];
-  // .cmd shims (npm installs) need cmd.exe on Windows; the prompt goes through stdin either way.
+  // .cmd shims (npm installs) need cmd.exe on Windows (never matches elsewhere); the prompt goes through stdin either way.
   const [file, argv] = /\.(cmd|bat)$/i.test(exe) ? ['cmd.exe', ['/d', '/s', '/c', `"${exe}" ${args.map((x) => x || '""').join(' ')}`]] : [exe, args];
   const t0 = Date.now();
   const out = await new Promise<string>((resolve, reject) => {

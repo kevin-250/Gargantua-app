@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
-import { PathIndex, type FsLike } from './pathIndex.ts';
+import { desktopEntry, PathIndex, skipName, type FsLike } from './pathIndex.ts';
 
 type Tree = { [name: string]: Tree | number }; // number = file size
 const R = path.join('C:', 'Users', 'me');
@@ -73,4 +73,20 @@ test('toJSON / fromJSON round-trip and typo-tolerant lookup', async () => {
   assert.equal(copy.lookup('visual', { sections: ['installed_apps'] })[0]?.path, 'C:\\Code.exe');
   const ctx = copy.contextFor('open the report about gargantua');
   assert.ok(ctx.personal_files?.some((p) => p.endsWith('report.docx')));
+});
+
+test('Linux .desktop entries: name of real apps, hidden and non-apps skipped', () => {
+  const app = '[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox %u\n\n[Desktop Action new-window]\nName=New Window\n';
+  assert.equal(desktopEntry(app), 'Firefox');
+  assert.equal(desktopEntry(app.replace('Exec', 'NoDisplay=true\nExec')), null);
+  assert.equal(desktopEntry('[Desktop Entry]\nType=Link\nName=Docs\n'), null);
+  assert.equal(desktopEntry('[Desktop Entry]\r\nType=Application\r\nName=Code\r\n'), 'Code'); // CRLF files
+  assert.equal(desktopEntry('Name=Orphan\n'), null);
+});
+
+test('macOS bundles are skipped only on macOS', () => {
+  assert.equal(skipName('Slack.app', 'darwin'), true);
+  assert.equal(skipName('Photos Library.photoslibrary', 'darwin'), true);
+  assert.equal(skipName('Slack.app', 'win32'), false);
+  assert.equal(skipName('projects', 'darwin'), false);
 });

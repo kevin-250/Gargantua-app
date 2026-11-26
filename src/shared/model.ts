@@ -34,6 +34,8 @@ export type AgentRecord = {
   tools?: string[];
   /** Skills this agent may use (SDK skills option); undefined = every installed skill, like the terminal. */
   skills?: string[];
+  /** Ponytail level for this agent (PONYTAIL_DEFAULT_MODE); undefined = the workspace's, else the plugin's own default. */
+  ponytail?: PonytailLevel;
   /**
    * Slug of the .claude/agents/<slug>.md Gargantua wrote for this agent and keeps in sync.
    * Set by main only, so a user's own or imported file is never overwritten.
@@ -59,6 +61,8 @@ export type ProjectRecord = {
   id: string;
   name: string;
   path: string;
+  /** Ponytail level new agents in this workspace start with. */
+  ponytail?: PonytailLevel;
   /** Default provider for new agents in this workspace. */
   provider?: ProviderId;
   environments: Environment[];
@@ -128,6 +132,8 @@ export type ProviderStatus = {
   path?: string;
   models: string[];
   installCommand?: string;
+  /** The CLI's official source page, to read and download it yourself. */
+  repo?: string;
 };
 
 export type RepoState = { isRepo: boolean; hasCommits: boolean; branch?: string };
@@ -166,3 +172,9 @@ export type Changes = { files: ChangedFile[]; diff: string; commits: number };
 
 /** A skill found on disk. id is what Claude loads (name, or plugin:name); Codex ones are codex:name until added. */
 export type SkillInfo = { id: string; name: string; description: string; source: string; codex?: boolean };
+
+/** A plugin Gargantua recommends. plugin set = installs with `claude plugin install`; without it, a separate program (link only). */
+export type RecommendedPlugin = { id: string; name: string; what: string; repo: string; plugin?: string; marketplace?: string; installed: boolean };
+
+/** The ponytail plugin's levels; 'off' skips it. */
+export type PonytailLevel = 'off' | 'lite' | 'full' | 'ultra';

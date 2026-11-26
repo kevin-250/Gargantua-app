@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { SkillInfo } from '../shared/model';
+import type { RecommendedPlugin, SkillInfo } from '../shared/model';
 
 // Skills are folders with a SKILL.md (same format for Claude Code and Codex):
 // https://code.claude.com/docs/en/skills
@@ -53,10 +53,10 @@ async function enabledPlugins() {
  * Every skill an agent working in `cwd` can use: personal, the project's, enabled plugins' (plugin:skill),
  * and Codex skills not already present in Claude (those must be added before Claude can load them).
  */
-export async function listSkills(cwd: string): Promise<SkillInfo[]> {
+export async function listSkills(cwd?: string): Promise<SkillInfo[]> {
   const claude = [
     ...(await scan(CLAUDE_PERSONAL, 'Personal', (n) => n)),
-    ...(await scan(path.join(cwd, '.claude', 'skills'), 'This project', (n) => n)),
+    ...(cwd ? await scan(path.join(cwd, '.claude', 'skills'), 'This project', (n) => n) : []),
     ...(await Promise.all((await enabledPlugins()).map((p) => scan(path.join(p.dir, 'skills'), `Plugin ${p.name}`, (n) => `${p.name}:${n}`)))).flat(),
   ];
   const have = new Set(claude.map((s) => s.name));
@@ -81,4 +81,37 @@ export async function addCodexSkill(name: string): Promise<string> {
     }
   }
   throw new Error(`No Codex skill named ${name}.`);
+}
+
+export const hasPonytail = async () => (await enabledPlugins()).some((p) => p.name === 'ponytail');
+
+// shortcut: a fixed list checked Nov 2026 (official repos, each with a Claude plugin marketplace); revisit when one moves.
+export const RECOMMENDED: Omit<RecommendedPlugin, 'installed'>[] = [
+  {
+    id: 'ponytail',
+    name: 'Ponytail',
+    what: 'Agents write the smallest change that works: less code, fewer tokens. Adds the Ponytail level picker to Claude agents.',
+    repo: 'https://github.com/DietrichGebert/ponytail',
+    marketplace: 'DietrichGebert/ponytail',
+    plugin: 'ponytail@ponytail',
+  },
+  {
+    id: 'caveman',
+    name: 'Caveman',
+    what: 'Shorter answers with the technical details kept: fewer output tokens.',
+    repo: 'https://github.com/JuliusBrussee/caveman',
+    marketplace: 'JuliusBrussee/caveman',
+    plugin: 'caveman@caveman',
+  },
+  {
+    id: 'rtk',
+    name: 'RTK',
+    what: 'Trims command output (git, tests, builds) before the agent reads it. A separate program: install it from its page.',
+    repo: 'https://github.com/rtk-ai/rtk',
+  },
+];
+
+export async function recommendedPlugins(): Promise<RecommendedPlugin[]> {
+  const on = new Set((await enabledPlugins()).map((p) => p.name));
+  return RECOMMENDED.map((r) => ({ ...r, installed: !!r.plugin && on.has(r.plugin.split('@')[0]) }));
 }

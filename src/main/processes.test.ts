@@ -1,7 +1,7 @@
 // Run: npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classify, type ProcRow } from './processes.ts';
+import { classify, parsePs, type ProcRow } from './processes.ts';
 
 const WA = 'C:\\Program Files\\WindowsApps\\AnthropicPBC.Claude_1.0.0.0_x64__abc\\app\\Claude.exe';
 const CLI = 'C:\\Users\\me\\.local\\bin\\claude.exe';
@@ -44,4 +44,37 @@ test('classify finds agents and where they came from', () => {
     710: ['opencode', 'terminal', 'opencode', undefined],
     900: ['claude', 'orphan', 'Claude Code', undefined],
   });
+});
+
+// ps -A -o pid=,ppid=,rss=,lstart=,args= with LC_ALL=C, as on macOS (paths) and Linux (bare names, "-zsh" login shell).
+const PS_OUT = [
+  '    1     0  12000 Mon Nov 24 08:00:00 2026 /sbin/launchd',
+  '  510     1 220000 Tue Nov 25 09:00:00 2026 /Applications/Claude.app/Contents/MacOS/Claude',
+  '  520     1   8000 Tue Nov 25 09:01:00 2026 /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal',
+  '  521   520   3000 Tue Nov 25 09:01:01 2026 -zsh',
+  '  522   521  90000 Tue Nov 25 09:02:00 2026 /Users/me/.local/bin/claude --agent reviewer',
+  '  530   521  70000 Sat Dec  5 09:03:00 2026 node /opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js',
+  '  540   510  60000 Tue Nov 25 09:04:00 2026 /Users/me/Library/Application Support/Claude/claude-code/2.1/claude --output-format stream-json',
+  'garbage line',
+].join('\n');
+
+test('parsePs reads macOS/Linux ps output into rows', () => {
+  const rows = parsePs(PS_OUT);
+  assert.equal(rows.length, 7);
+  const zsh = rows.find((r) => r.pid === 521)!;
+  assert.deepEqual([zsh.name, zsh.exe, zsh.ppid, zsh.mem], ['zsh', null, 520, 3000 * 1024]);
+  const cli = rows.find((r) => r.pid === 522)!;
+  assert.deepEqual([cli.name, cli.exe, cli.cmd], ['claude', '/Users/me/.local/bin/claude', '/Users/me/.local/bin/claude --agent reviewer']);
+  assert.equal(cli.created, new Date(2026, 10, 25, 9, 2, 0).getTime());
+  assert.equal(rows.find((r) => r.pid === 530)!.created, new Date(2026, 11, 5, 9, 3, 0).getTime()); // space-padded day
+});
+
+test('classify on macOS/Linux: terminal CLI, node codex, desktop app never listed, desktop session', () => {
+  const list = classify(parsePs(PS_OUT), 9999, new Map());
+  const by = Object.fromEntries(list.map((a) => [a.pid, a]));
+  assert.deepEqual(Object.keys(by).map(Number).sort(), [522, 530, 540]);
+  assert.deepEqual([by[522].provider, by[522].source, by[522].name], ['claude', 'terminal', 'reviewer']);
+  assert.deepEqual([by[530].provider, by[530].source], ['codex', 'terminal']);
+  // "Application Support" has a space, so argv[0] is cut: still a claude process whose parent is the desktop app.
+  assert.equal(by[540].source, 'desktop');
 });

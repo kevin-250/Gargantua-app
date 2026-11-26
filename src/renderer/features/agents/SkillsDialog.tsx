@@ -7,9 +7,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import type { SkillInfo } from '../../../shared/model';
+import { PonytailSelect, useHasPonytail } from '@/components/PonytailSelect';
+import type { PonytailLevel, SkillInfo } from '../../../shared/model';
 import type { Agent } from '../../model';
-import { errMsg, uiLog, useApp } from '../../state';
+import { errMsg, uiLog, useApp, useProject } from '../../state';
 
 /**
  * Pick the skills an agent may use, from Claude (personal, project, plugins) and Codex.
@@ -21,10 +22,14 @@ export function SkillsDialog({ agent, open, onClose }: { agent: Agent; open: boo
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const hasPonytail = useHasPonytail();
+  const project = useProject();
+  const [ponytail, setPonytail] = useState<PonytailLevel>('full');
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
+    setPonytail(agent.ponytail ?? project.ponytail ?? 'full');
     setPicked(new Set(agent.skills ?? []));
     setList(null);
     window.gargantua.listSkills(agent.id).then(setList, (e) => (toast.error(errMsg(e)), setList([])));
@@ -54,6 +59,7 @@ export function SkillsDialog({ agent, open, onClose }: { agent: Agent; open: boo
         ids.push(codex ? await window.gargantua.addCodexSkill(codex.name) : id);
       }
       actions.setSkills(agent.id, ids.length ? ids : undefined);
+      if (hasPonytail) actions.setPonytail(agent.id, ponytail);
       uiLog('info', 'agent skills', { agentId: agent.id, count: ids.length || 'all' });
       // A finished agent keeps its process (and old options) until it restarts. Reopening its own session restarts it
       // without the stop-and-clean-up that removes an unchanged copy.
@@ -79,6 +85,7 @@ export function SkillsDialog({ agent, open, onClose }: { agent: Agent; open: boo
             into your Claude skills when you save.
           </DialogDescription>
         </DialogHeader>
+        {hasPonytail && <PonytailSelect id="skills-ponytail" value={ponytail} onChange={setPonytail} />}
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input autoFocus placeholder="Search skills…" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" aria-label="Search skills" />

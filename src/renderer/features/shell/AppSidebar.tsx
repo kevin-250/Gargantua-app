@@ -19,6 +19,7 @@ import {
   GitBranch,
   X,
   Square,
+  Power,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -63,6 +64,7 @@ import type { ProviderId } from '../../../shared/events';
 import { ProviderLogo, StatusDot } from '../agents/bits';
 import { WorkspaceTree } from './WorkspaceTree';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MOD } from '@/lib/utils';
 
 function WorkspaceMenu({ project }: { project: Project }) {
   const { actions, providers } = useApp();
@@ -154,8 +156,10 @@ function WorkspaceMenu({ project }: { project: Project }) {
 }
 
 function AccountMenu({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: ThemeMode) => void }) {
-  const { actions, usage, userName } = useApp();
+  const { actions, usage, userName, projects } = useApp();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [confirmQuit, setConfirmQuit] = useState(false);
+  const working = projects.flatMap((p) => p.agents).filter((a) => a.status !== 'stopped' && a.status !== 'error').length;
   const name = userName || 'You';
   return (
     <>
@@ -198,6 +202,9 @@ function AccountMenu({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: Them
         <DropdownMenuItem onSelect={() => setConfirmLogout(true)}>
           <LogOut /> Log out
         </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={() => setConfirmQuit(true)}>
+          <Power /> Quit Gargantua
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     <Dialog open={confirmLogout} onOpenChange={setConfirmLogout}>
@@ -221,6 +228,14 @@ function AccountMenu({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: Them
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ConfirmDialog
+      open={confirmQuit}
+      title="Quit Gargantua?"
+      description={working ? `Stops ${working} running agent${working > 1 ? 's' : ''} and every command ${working > 1 ? 'they' : 'it'} started, then closes the app. Sessions are kept; you can resume them later.` : 'Closes the app. Sessions are kept; you can resume them later.'}
+      action="Quit"
+      onConfirm={() => void window.gargantua.quit()}
+      onClose={() => setConfirmQuit(false)}
+    />
     </>
   );
 }
@@ -250,9 +265,9 @@ export function AppSidebar({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Search (Ctrl+K)" onClick={() => actions.setPaletteOpen(true)}>
+              <SidebarMenuButton tooltip={`Search (${MOD}+K)`} onClick={() => actions.setPaletteOpen(true)}>
                 <Search /> Search
-                <kbd className="ml-auto text-[10px] text-muted-foreground">Ctrl K</kbd>
+                <kbd className="ml-auto text-[10px] text-muted-foreground">{MOD} K</kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>

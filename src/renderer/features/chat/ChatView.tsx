@@ -249,7 +249,7 @@ function QuestionCard({ agentId, item }: { agentId: string; item: Extract<ChatIt
       }}
     >
       <p className="flex items-center gap-2 text-sm font-medium">
-        <MessageCircleQuestion className="size-4 text-amber-500" /> Claude has {questions.length > 1 ? `${questions.length} questions` : 'a question'}
+        <MessageCircleQuestion className="size-4 text-amber-500" /> {questions.length > 1 ? `${questions.length} questions for you` : 'A question for you'}
       </p>
       {questions.map((q) => {
         const sel = picked[q.question] ?? [];

@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import type { ProviderId } from '../shared/events';
-import type { AgentRecord, GroupColor, OnboardingExtra, ProjectRecord, ProviderStatus, Settings, UsageDay, ViewMode } from '../shared/model';
+import type { AgentRecord, PonytailLevel, GroupColor, OnboardingExtra, ProjectRecord, ProviderStatus, Settings, UsageDay, ViewMode } from '../shared/model';
 import { applyEvent, emptyRuntime, type Agent, type AgentRuntime, type Project } from './model';
 import { API_VERSION, type ThemeMode } from '../shared/ipc';
 
-export type SettingsTab = 'general' | 'defaults' | 'usage' | 'providers' | 'shortcuts' | 'about';
+export type SettingsTab = 'general' | 'defaults' | 'usage' | 'providers' | 'skills' | 'shortcuts' | 'about';
 
 let idSeq = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(++idSeq).toString(36)}`;
@@ -24,8 +24,9 @@ export const supervisorFor = (p: Pick<ProjectRecord, 'path' | 'provider'>, setti
   kind: 'supervisor',
   name: 'Supervisor',
   role: '',
-  provider: p.provider ?? settings?.defaultProvider ?? 'claude',
-  model: settings?.defaultModel ?? 'default',
+  // Only Claude has the team tools (list_agents, message_agent); its workers can run on any CLI.
+  provider: 'claude',
+  model: (settings?.defaultProvider ?? 'claude') === 'claude' ? (settings?.defaultModel ?? 'default') : 'default',
   permissionMode: settings?.permissionMode ?? 'auto',
   cwd: p.path,
 });
@@ -339,6 +340,8 @@ function useAppState() {
     },
     renameAgent: (id: string, name: string) => updateAgent(id, (a) => ({ ...a, name })),
     setSkills: (id: string, skills: string[] | undefined) => updateAgent(id, (a) => ({ ...a, skills })),
+    setPonytail: (id: string, ponytail: PonytailLevel | undefined) => updateAgent(id, (a) => ({ ...a, ponytail })),
+    setWorkspacePonytail: (pid: string, ponytail: PonytailLevel) => updateProject(pid, (p) => ({ ...p, ponytail })),
     /** Saving syncs the agent's own .claude/agents file in main (only files Gargantua wrote). */
     editAgent: (id: string, patch: Pick<AgentRecord, 'name' | 'role' | 'instructions' | 'model' | 'tools'>) => updateAgent(id, (a) => ({ ...a, ...patch })),
     async restartAgent(id: string) {

@@ -13,6 +13,7 @@ import {
 import type { ViewMode } from '../../model';
 import { useApp } from '../../state';
 import { AgentAvatar } from '../agents/bits';
+import { modKey } from '@/lib/utils';
 
 const VIEWS: { id: ViewMode; label: string; icon: typeof PanelTop }[] = [
   { id: 'tabs', label: 'Tabs', icon: PanelTop },
@@ -26,7 +27,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+      if (modKey(e) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         actions.setPaletteOpen(!paletteOpen);
       }

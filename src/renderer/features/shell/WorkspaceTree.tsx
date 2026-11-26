@@ -17,12 +17,13 @@ type Node = { name: string; path: string; agents: Agent[]; folders: Node[] };
 
 function buildTree(project: Project): Node {
   const root: Node = { name: project.name, path: project.path, agents: [], folders: [] };
+  const sep = project.path.includes('\\') ? '\\' : '/'; // the OS's own separator, as found in the workspace path
   for (const a of project.agents) {
     const rel = a.home ? a.home.slice(project.path.length).replace(/^[\\/]+/, '') : '';
     let node = root;
     for (const part of rel.split(/[\\/]/).filter(Boolean)) {
       let next = node.folders.find((f) => f.name === part);
-      if (!next) node.folders.push((next = { name: part, path: `${node.path}\\${part}`, agents: [], folders: [] }));
+      if (!next) node.folders.push((next = { name: part, path: `${node.path}${sep}${part}`, agents: [], folders: [] }));
       node = next;
     }
     node.agents.push(a);

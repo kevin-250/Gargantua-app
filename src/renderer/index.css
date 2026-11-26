@@ -58,6 +58,8 @@
 :root {
     /* Our title bar; main gives the native window buttons the same height (TITLEBAR_H). */
     --titlebar-h: 36px;
+    /* Room on the left for macOS's traffic lights. */
+    --titlebar-inset: 0px;
     --background: #ffffff;
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -189,4 +191,12 @@
     right: -8px;
     background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--background) 8px);
   }
+}
+
+/* Linux uses the window manager's frame, so there is no title bar of ours. */
+html[data-platform='linux'] {
+    --titlebar-h: 0px;
+}
+html[data-platform='darwin'] {
+    --titlebar-inset: 72px;
 }

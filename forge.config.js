@@ -25,11 +25,12 @@ module.exports = {
     },
     {
       name: '@electron-forge/maker-deb',
-      config: {},
+      config: { options: { icon: 'assets/icon.png', categories: ['Development'], homepage: 'https://github.com/kevin-250/Gargantua-app' } },
     },
     {
+      // Fedora. Arch gets a pacman package built from the same files in CI (.github/workflows/release.yml).
       name: '@electron-forge/maker-rpm',
-      config: {},
+      config: { options: { icon: 'assets/icon.png', categories: ['Development'], homepage: 'https://github.com/kevin-250/Gargantua-app', license: 'MIT' } },
     },
   ],
   hooks: {
@@ -37,7 +38,8 @@ module.exports = {
     packageAfterExtract: async (_config, buildPath) => {
       const fs = require('node:fs/promises');
       const dir = require('node:path').join(buildPath, 'locales');
-      for (const f of await fs.readdir(dir)) if (f !== 'en-US.pak') await fs.rm(require('node:path').join(dir, f));
+      // macOS keeps them inside the framework bundle (no top-level locales folder): nothing to drop there.
+      for (const f of await fs.readdir(dir).catch(() => [])) if (f !== 'en-US.pak') await fs.rm(require('node:path').join(dir, f));
     },
   },
   plugins: [

@@ -90,3 +90,6 @@ typings/
 
 # Electron-Forge
 out/
+
+# Local screenshots from test runs (show local paths)
+test-shots/

@@ -3,6 +3,9 @@ import { createSdkMcpServer, query, tool, type PermissionResult, type SDKMessage
 import { z } from 'zod';
 import type { AgentEvent, AgentEventType, Payloads } from '../../shared/events';
 import { blockText } from '../claudeFiles';
+import { isWin, which } from '../platform';
+import { taskkill } from '../processes';
+import { locate } from '../providers';
 import type { AgentAdapter, AgentHandle, StartOpts, TeamBridge } from './types';
 
 const TEAM_TOOLS = ['mcp__team__list_agents', 'mcp__team__message_agent'];
@@ -32,7 +35,7 @@ const run = (file: string, args: string[]) =>
   );
 
 /** Kills a process and all its children (tools the agent started). */
-export const killTree = (pid: number) => run('taskkill', ['/PID', String(pid), '/T', '/F']).catch(() => undefined);
+export const killTree = (pid: number) => (isWin ? run('taskkill', ['/PID', String(pid), '/T', '/F']).catch(() => undefined) : taskkill(pid).then(() => undefined));
 
 /** Push-based async iterable used as the SDK's streaming prompt input. */
 class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -65,8 +68,9 @@ export const claudeAdapter: AgentAdapter = {
 
   async detect() {
     try {
-      const where = (await run('where', ['claude'])).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-      claudePath = where.find((p) => p.toLowerCase().endsWith('.exe')) ?? where[0];
+      const where = await which('claude');
+      // Windows: prefer claude.exe over shims. Elsewhere PATH may be bare (app opened from the Dock), so also try the usual folders.
+      claudePath = isWin ? (where.find((p) => p.toLowerCase().endsWith('.exe')) ?? where[0]) : (where[0] ?? (await locate('claude')));
       if (!claudePath) return { installed: false };
       const version = (await run(claudePath, ['--version'])).trim().split(' ')[0];
       // Re-checked at runtime: only trust the flag if --help lists it.
@@ -115,7 +119,8 @@ export const claudeAdapter: AgentAdapter = {
         ...(opts.team ? { mcpServers: { team: teamServer(opts.team) }, allowedTools: TEAM_TOOLS } : {}),
         // Spawn it ourselves so stop() can kill the whole process tree.
         spawnClaudeCodeProcess: (o) => {
-          const child = spawn(o.command, o.args, { cwd: o.cwd, env: o.env, signal: o.signal, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+          const env = opts.ponytail ? { ...o.env, PONYTAIL_DEFAULT_MODE: opts.ponytail } : o.env;
+          const child = spawn(o.command, o.args, { cwd: o.cwd, env, signal: o.signal, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
           childPid = child.pid;
           return child;
         },

@@ -5,6 +5,7 @@ const invoke = (ch: string, ...args: unknown[]) => ipcRenderer.invoke(ch, ...arg
 const PUSH = { event: IPC.event, agentPatch: IPC.agentPatch, usage: IPC.usage, focusAgent: IPC.focusAgent, providerInstall: IPC.providerInstall } as const;
 
 const api: GargantuaApi = {
+  platform: process.platform,
   setTheme: (mode) => invoke(IPC.setTheme, mode),
   pickFolder: () => invoke(IPC.pickFolder),
   load: () => invoke(IPC.load),
@@ -37,10 +38,15 @@ const api: GargantuaApi = {
   deleteCopy: (projectId, agentId, opts) => invoke(IPC.deleteCopy, projectId, agentId, opts),
   importWorktree: (projectId, path, branch) => invoke(IPC.importWorktree, projectId, path, branch),
   logout: () => invoke(IPC.logout),
+  quit: () => invoke(IPC.quit),
   setActiveAgent: (id) => ipcRenderer.send(IPC.activeAgent, id),
   restart: () => invoke(IPC.restart),
   agentSessions: (agentId) => invoke(IPC.agentSessions, agentId),
   listSkills: (agentId) => invoke(IPC.listSkills, agentId),
+  hasPonytail: () => invoke(IPC.hasPonytail),
+  recommendedPlugins: () => invoke(IPC.recommendedPlugins),
+  allSkills: () => invoke(IPC.allSkills),
+  installPlugin: (id) => invoke(IPC.installPlugin, id),
   addCodexSkill: (name) => invoke(IPC.addCodexSkill, name),
   interrupt: (agentId) => invoke(IPC.interrupt, agentId),
   useSession: (agentId, sessionId) => invoke(IPC.useSession, agentId, sessionId),

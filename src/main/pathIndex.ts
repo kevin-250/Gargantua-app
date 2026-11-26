@@ -20,7 +20,22 @@ const SKIP = new Set(
 );
 const MEDIA = new Set(['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.webm', '.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.jpg', '.jpeg', '.png', '.gif', '.heic']);
 
-export const skipName = (name: string) => name.startsWith('.') || name.startsWith('$') || SKIP.has(name.toLowerCase());
+// macOS apps, plugins and frameworks are folders inside: thousands of files nobody looks for.
+const BUNDLE = /\.(app|bundle|framework|photoslibrary)$/i;
+export const skipName = (name: string, platform: string = process.platform) =>
+  name.startsWith('.') || name.startsWith('$') || SKIP.has(name.toLowerCase()) || (platform === 'darwin' && BUNDLE.test(name));
+
+/** Linux app menu entry (.desktop file): its name, or null when it is hidden or not an app. */
+export function desktopEntry(text: string): string | null {
+  const start = text.search(/^\[Desktop Entry\]\s*$/m);
+  if (start < 0) return null;
+  const rest = text.slice(start).split(/\r?\n/).slice(1);
+  const end = rest.findIndex((l) => l.startsWith('['));
+  const lines = end < 0 ? rest : rest.slice(0, end);
+  const field = (k: string) => lines.find((l) => l.startsWith(`${k}=`))?.slice(k.length + 1).trim();
+  if (field('Type') !== 'Application' || field('NoDisplay') === 'true' || field('Hidden') === 'true') return null;
+  return field('Name') || null;
+}
 const isMedia = (name: string) => MEDIA.has(path.extname(name).toLowerCase());
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

@@ -1,7 +1,7 @@
 {
   "name": "gargantua",
   "productName": "Gargantua",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Manage CLI coding agents per project",
   "main": ".vite/build/main.js",
   "scripts": {
@@ -12,7 +12,7 @@
     "lint": "echo \"No linting configured\"",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/make-icons.mjs",
-    "test": "node --test src/main/pathIndex.test.ts src/main/agentFile.test.ts src/renderer/model.test.ts src/main/processes.test.ts src/main/register.test.ts src/main/skills.test.ts",
+    "test": "node --test src/main/pathIndex.test.ts src/main/agentFile.test.ts src/renderer/model.test.ts src/main/processes.test.ts src/main/register.test.ts src/main/skills.test.ts src/main/agents/rpc.test.ts",
     "logs": "node scripts/logs.mjs",
     "installer": "installer\\build-installer.bat"
   },
@@ -72,6 +72,13 @@
   },
   "overrides": {
     "@anthropic-ai/claude-agent-sdk-win32-x64": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-win32-arm64": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-darwin-x64": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "file:./stubs/empty-optional",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "file:./stubs/empty-optional",
     "extract-zip": {
       "yauzl": "^3.4.0"
     }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Download, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronRight, Download, ExternalLink, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from '@/components/animate-ui/components/radix/tabs';
 import { Button } from '@/components/ui/button';
+import { cn, MOD } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -9,14 +10,15 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ProviderId } from '../../../shared/events';
 import type { ThemeMode } from '../../../shared/ipc';
-import type { PermissionMode, ProviderStatus } from '../../../shared/model';
-import { useApp, type SettingsTab } from '../../state';
+import type { PermissionMode, ProviderStatus, RecommendedPlugin, SkillInfo } from '../../../shared/model';
+import { errMsg, useApp, type SettingsTab } from '../../state';
 import { ProviderLogo } from '../agents/bits';
+import { toast } from 'sonner';
 
 const SHORTCUTS: [string, string][] = [
-  ['Ctrl+K', 'Search and commands'],
-  ['Ctrl+B', 'Collapse sidebar'],
-  ['Ctrl+1 … 8', 'Focus agent pane'],
+  [`${MOD}+K`, 'Search and commands'],
+  [`${MOD}+B`, 'Collapse sidebar'],
+  [`${MOD}+1 … 8`, 'Focus agent pane'],
   ['Enter', 'Send message'],
   ['Shift+Enter', 'New line'],
 ];
@@ -58,6 +60,14 @@ export function ProviderRow({ p }: { p: ProviderStatus }) {
             </div>
           </div>
         </div>
+        <div className="flex shrink-0 items-center gap-1">
+        {p.repo && (
+          <Button size="sm" variant="ghost" asChild>
+            <a href={p.repo} target="_blank" rel="noreferrer" title={p.repo}>
+              <ExternalLink /> {p.repo.includes('github.com') ? 'GitHub' : 'Website'}
+            </a>
+          </Button>
+        )}
         {!p.installed &&
           (inst?.state === 'running' ? (
             <Button size="sm" variant="outline" disabled>
@@ -68,6 +78,7 @@ export function ProviderRow({ p }: { p: ProviderStatus }) {
               <Download /> Install
             </Button>
           ))}
+        </div>
       </div>
       {confirm && !p.installed && inst?.state !== 'running' && (
         <div className="space-y-2 rounded-md bg-muted/50 p-2 text-xs">
@@ -94,6 +105,120 @@ export function ProviderRow({ p }: { p: ProviderStatus }) {
   );
 }
 
+/** Gargantua's built-in token savers: one click (after a confirm) installs them through Claude Code's plugin commands. */
+function RecommendedPlugins() {
+  const [list, setList] = useState<RecommendedPlugin[] | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = () => window.gargantua.recommendedPlugins().then(setList, () => setList([]));
+  useEffect(() => void load(), []);
+  const install = async (r: RecommendedPlugin) => {
+    setConfirm(null);
+    setBusy(r.id);
+    const res = await window.gargantua.installPlugin(r.id).catch((e) => ({ ok: false, message: errMsg(e) }));
+    setBusy(null);
+    (res.ok ? toast.success : toast.error)(res.message);
+    void load();
+  };
+  return (
+    <section>
+      <h3 className="text-sm font-medium">Token savers</h3>
+      <p className="text-xs text-muted-foreground">Free, open-source plugins for Claude Code agents. Nothing is installed until you confirm.</p>
+      {list?.map((r) => (
+        <div key={r.id} className="space-y-2 border-b py-3 last:border-0">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-medium">{r.name}{r.installed && <span className="ml-2 text-xs font-normal text-muted-foreground">Installed</span>}</div>
+              <div className="text-xs text-muted-foreground">{r.what}</div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button size="sm" variant="ghost" asChild>
+                <a href={r.repo} target="_blank" rel="noreferrer" title={r.repo}><ExternalLink /> GitHub</a>
+              </Button>
+              {r.plugin && !r.installed && (
+                <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => setConfirm(r.id)}>
+                  {busy === r.id ? <><Loader2 className="animate-spin" /> Installing…</> : <><Download /> Install</>}
+                </Button>
+              )}
+            </div>
+          </div>
+          {confirm === r.id && (
+            <div className="space-y-2 rounded-md bg-muted/50 p-2 text-xs">
+              <p>This runs Claude Code's own plugin commands:</p>
+              <code className="block rounded bg-background px-2 py-1 font-mono whitespace-pre-wrap">{`claude plugin marketplace add ${r.marketplace}
+claude plugin install ${r.plugin} --scope user`}</code>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+                <Button size="sm" onClick={() => void install(r)}>Install now</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Every skill the user has, grouped by where it comes from. Agents pick from these in their own Skills dialog. */
+function InstalledSkills() {
+  const [list, setList] = useState<SkillInfo[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [opened, setOpened] = useState<Set<string>>(new Set()); // collapsed by default: sources and counts at a glance
+  const load = () => window.gargantua.allSkills().then(setList, () => setList([]));
+  useEffect(() => void load(), []);
+  const q = query.trim().toLowerCase();
+  const groups = new Map<string, SkillInfo[]>();
+  for (const s of list ?? []) if (!q || `${s.name} ${s.description} ${s.source}`.toLowerCase().includes(q)) groups.set(s.source, [...(groups.get(s.source) ?? []), s]);
+  const toggle = (g: string) => setOpened((c) => { const n = new Set(c); if (!n.delete(g)) n.add(g); return n; });
+  const addToClaude = async (s: SkillInfo) => {
+    try {
+      await window.gargantua.addCodexSkill(s.name);
+      toast.success(`${s.name} is now a Claude skill too`);
+      void load();
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+  return (
+    <section className="mt-6">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-medium">Installed skills{list ? ` · ${list.length}` : ''}</h3>
+          <p className="text-xs text-muted-foreground">Yours, from plugins, and from Codex. Choose which ones an agent may use in that agent's ⋯ menu → Skills.</p>
+        </div>
+        <Input placeholder="Search skills…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 w-48" aria-label="Search skills" />
+      </div>
+      {!list && <p className="py-3 text-sm text-muted-foreground">Looking for skills…</p>}
+      {list && !groups.size && <p className="py-3 text-sm text-muted-foreground">{q ? `No skills match “${query}”.` : 'No skills installed yet.'}</p>}
+      {[...groups].map(([source, skills]) => {
+        const open = !!q || opened.has(source);
+        return (
+          <div key={source} className="mt-2 rounded-md border">
+            <button onClick={() => toggle(source)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-muted/50">
+              <ChevronRight className={cn('size-4 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+              {source}
+              <span className="ml-auto text-xs font-normal text-muted-foreground tabular-nums">{skills.length}</span>
+            </button>
+            {open && (
+              <ul className="border-t">
+                {skills.map((s) => (
+                  <li key={s.id} className="flex items-start gap-3 px-3 py-2 not-last:border-b">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-mono text-xs font-medium">{s.name}</div>
+                      <div className="line-clamp-2 text-xs text-muted-foreground">{s.description}</div>
+                    </div>
+                    {s.codex && <Button size="sm" variant="outline" onClick={() => void addToClaude(s)}>Add to Claude</Button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: ThemeMode) => void }) {
   const { settings, settingsData: s, providers, usage, version, actions } = useApp();
   const [name, setName] = useState(s?.userName ?? '');
@@ -117,6 +242,7 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
             <TabsTrigger value="general">General</TabsTrigger>
             <TabsTrigger value="defaults">Agents</TabsTrigger>
             <TabsTrigger value="providers">Providers</TabsTrigger>
+            <TabsTrigger value="skills">Skills</TabsTrigger>
             <TabsTrigger value="usage">Usage</TabsTrigger>
             <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
             <TabsTrigger value="about">About</TabsTrigger>
@@ -195,6 +321,11 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
                 </Button>
               </div>
               {providers.map((p) => <ProviderRow key={p.id} p={p} />)}
+            </TabsContent>
+
+            <TabsContent value="skills">
+              <RecommendedPlugins />
+              <InstalledSkills />
             </TabsContent>
 
             <TabsContent value="usage">

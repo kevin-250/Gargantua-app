@@ -59,7 +59,9 @@ export async function listWorktrees(cwd: string): Promise<WorktreeEntry[]> {
   return list;
 }
 
-export const samePath = (a: string, b: string) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+// Case-insensitive like the file systems on Windows and macOS (by default); Linux paths are case-sensitive.
+const pathKey = (p: string) => (process.platform === 'linux' ? path.resolve(p) : path.resolve(p).toLowerCase());
+export const samePath = (a: string, b: string) => pathKey(a) === pathKey(b);
 
 export async function ensureLongPaths(cwd: string) {
   const cur = await git(cwd, ['config', '--get', 'core.longpaths']).catch(() => '');

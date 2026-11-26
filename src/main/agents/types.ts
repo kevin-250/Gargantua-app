@@ -1,5 +1,5 @@
 import type { AgentEvent, ProviderId } from '../../shared/events';
-import type { PermissionMode } from '../../shared/model';
+import type { PastSession, PermissionMode } from '../../shared/model';
 
 /** What a supervisor can do with the other agents of its workspace. */
 export type TeamBridge = {
@@ -21,6 +21,8 @@ export type StartOpts = {
   claudeAgent?: string;
   /** Only these skills; undefined = all. */
   skills?: string[];
+  /** Sets PONYTAIL_DEFAULT_MODE for the session (the plugin reads it at start). */
+  ponytail?: string;
   /** Present only for the supervisor. */
   team?: TeamBridge;
 };
@@ -47,4 +49,6 @@ export interface AgentAdapter {
     startArgs(name: string): string[];
   };
   start(opts: StartOpts): AgentHandle;
+  /** Past sessions in a folder, newest first. Without it the agent's sessions come from Claude's files. */
+  sessions?(cwd: string, limit: number): Promise<PastSession[]>;
 }

@@ -16,6 +16,7 @@ import { Onboarding } from './features/onboarding/Onboarding';
 import logo from '../../assets/icon.svg';
 import type { Agent } from './model';
 import { AppStateProvider, useApp, useProject } from './state';
+import { modKey } from '@/lib/utils';
 
 function AgentsScreen() {
   const { actions } = useApp();
@@ -24,11 +25,11 @@ function AgentsScreen() {
   const open = project.tabs.map((id) => project.agents.find((a) => a.id === id)).filter((a): a is Agent => !!a);
   const shown = visibleAgents(open, collapsed);
 
-  // Ctrl+1…8 focuses a pane.
+  // Ctrl+1…8 (⌘1…8 on macOS) focuses a pane.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const n = Number(e.key);
-      if (e.ctrlKey && n >= 1 && n <= 8 && shown[n - 1]) {
+      if (modKey(e) && n >= 1 && n <= 8 && shown[n - 1]) {
         e.preventDefault();
         actions.setActiveAgentId(shown[n - 1].id);
       }
@@ -50,10 +51,14 @@ function AgentsScreen() {
   );
 }
 
-/** Our own title bar: drags the window; Windows draws its min/max/close buttons over the right end (titleBarOverlay). */
+/**
+ * Our own title bar: drags the window. Windows draws min/max/close over its right end (titleBarOverlay),
+ * macOS its traffic lights at the left (hence the inset). Linux keeps the system frame, so none of ours.
+ */
 function TitleBar() {
+  if (window.gargantua.platform === 'linux') return null;
   return (
-    <header className="flex h-(--titlebar-h) shrink-0 items-center gap-2 bg-sidebar px-3 text-xs font-medium text-sidebar-foreground/80 select-none [app-region:drag]">
+    <header className="flex h-(--titlebar-h) shrink-0 items-center gap-2 bg-sidebar pr-3 pl-[calc(0.75rem+var(--titlebar-inset))] text-xs font-medium text-sidebar-foreground/80 select-none [app-region:drag]">
       <img src={logo} alt="" className="size-4" />
       Gargantua
     </header>

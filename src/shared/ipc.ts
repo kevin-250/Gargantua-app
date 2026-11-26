@@ -1,6 +1,7 @@
 import type { AgentEvent } from './events';
 import type {
   SkillInfo,
+  RecommendedPlugin,
   PastSession,
   OnboardingExtra,
   Settings,
@@ -45,10 +46,15 @@ export const IPC = {
   deleteCopy: 'agent:delete-copy',
   importWorktree: 'agent:import-worktree',
   logout: 'claude:logout',
+  quit: 'app:quit',
   activeAgent: 'ui:active-agent',
   restart: 'app:restart',
   agentSessions: 'agent:sessions',
   listSkills: 'agent:skills',
+  hasPonytail: 'skills:has-ponytail',
+  recommendedPlugins: 'plugins:recommended',
+  allSkills: 'skills:all',
+  installPlugin: 'plugins:install',
   addCodexSkill: 'skills:add-codex',
   interrupt: 'agent:interrupt',
   useSession: 'agent:use-session',
@@ -93,6 +99,8 @@ export type DeleteResult = { ok: true } | { ok: false; reason: 'uncommitted' | '
 
 /** Everything the renderer can reach, exposed as window.gargantua. */
 export interface GargantuaApi {
+  /** process.platform: the title bar differs per OS. */
+  platform: string;
   setTheme(mode: ThemeMode): Promise<void>;
   pickFolder(): Promise<string | null>;
 
@@ -103,6 +111,13 @@ export interface GargantuaApi {
   agentSessions(agentId: string): Promise<PastSession[]>;
   /** Skills the agent can use, from Claude (personal, project, plugins) and Codex. */
   listSkills(agentId: string): Promise<SkillInfo[]>;
+  /** Whether the ponytail plugin is installed and turned on. */
+  hasPonytail(): Promise<boolean>;
+  /** Gargantua's built-in list of token-saving plugins, with whether each is on. */
+  recommendedPlugins(): Promise<RecommendedPlugin[]>;
+  /** The user's skills (personal, enabled plugins, Codex), not a project's. */
+  allSkills(): Promise<SkillInfo[]>;
+  installPlugin(id: string): Promise<{ ok: boolean; message: string }>;
   /** Copies a Codex skill into ~/.claude/skills; returns its Claude name. */
   addCodexSkill(name: string): Promise<string>;
   /** Points the agent at an existing Claude session (null = start a new one next time). */
@@ -152,6 +167,8 @@ export interface GargantuaApi {
   deleteCopy(projectId: string, agentId: string, opts: { force?: boolean; deleteBranch?: boolean }): Promise<DeleteResult>;
   importWorktree(projectId: string, path: string, branch: string): Promise<AgentRecord>;
   logout(): Promise<{ ok: boolean; message: string }>;
+  /** Quits the app; before-quit stops every agent first. */
+  quit(): Promise<void>;
   /** Tells main which agent is on screen, so it skips notifying about it. */
   setActiveAgent(agentId: string | null): void;
 

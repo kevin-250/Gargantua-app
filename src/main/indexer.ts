@@ -2,7 +2,7 @@ import { app, screen, shell } from 'electron';
 import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PathIndex, type AppEntry } from './pathIndex';
+import { desktopEntry, PathIndex, type AppEntry } from './pathIndex';
 
 const userData = (f: string) => path.join(app.getPath('userData'), f);
 const INDEX = () => userData('path-index.json');
@@ -33,7 +33,9 @@ async function roots(): Promise<string[]> {
 
 const SKIP_LNK = /uninstall|setup|update|helper|readme|license|documentation|website/i;
 
+/** Windows: Start Menu shortcuts. macOS and Linux have their own lists below. */
 async function startMenuApps(): Promise<AppEntry[]> {
+  if (process.platform !== 'win32') return [];
   const dirs = [
     path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
     path.join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
@@ -58,7 +60,40 @@ async function startMenuApps(): Promise<AppEntry[]> {
   return apps;
 }
 
+/** macOS: the .app bundles in the Applications folders. */
+async function macApps(): Promise<AppEntry[]> {
+  if (process.platform !== 'darwin') return [];
+  const dirs = ['/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities', path.join(os.homedir(), 'Applications')];
+  const apps: AppEntry[] = [];
+  for (const d of dirs)
+    for (const n of await fs.readdir(d).catch(() => [] as string[])) if (n.endsWith('.app')) apps.push({ name: n.slice(0, -4), target: path.join(d, n) });
+  return apps;
+}
+
+/** Linux: the app menu's .desktop entries (system, user, Flatpak, Snap). */
+async function linuxApps(): Promise<AppEntry[]> {
+  if (process.platform !== 'linux') return [];
+  const home = os.homedir();
+  const dirs = [
+    '/usr/share/applications',
+    '/usr/local/share/applications',
+    path.join(home, '.local', 'share', 'applications'),
+    '/var/lib/flatpak/exports/share/applications',
+    path.join(home, '.local', 'share', 'flatpak', 'exports', 'share', 'applications'),
+    '/var/lib/snapd/desktop/applications',
+  ];
+  const apps: AppEntry[] = [];
+  for (const d of dirs)
+    for (const n of await fs.readdir(d).catch(() => [] as string[])) {
+      if (!n.endsWith('.desktop')) continue;
+      const name = desktopEntry(await fs.readFile(path.join(d, n), 'utf8').catch(() => ''));
+      if (name) apps.push({ name, target: path.join(d, n) });
+    }
+  return apps;
+}
+
 async function system32Exes(): Promise<AppEntry[]> {
+  if (process.platform !== 'win32') return [];
   const dir = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
   const list = await fs.readdir(dir).catch(() => [] as string[]);
   return list.filter((n) => n.toLowerCase().endsWith('.exe')).map((n) => ({ name: n, target: path.join(dir, n) }));
@@ -70,7 +105,7 @@ export async function runScan(deadlineMs = Infinity) {
   const until = Date.now() + deadlineMs;
   try {
     const r = await index.scan(await roots(), fs, { isStopped: () => Date.now() > until });
-    index.apps = [...(await startMenuApps()), ...(await system32Exes())];
+    index.apps = [...(await startMenuApps()), ...(await system32Exes()), ...(await macApps()), ...(await linuxApps())];
     // If the deadline hit, scannedAt stays 0 so the next start finishes the scan.
     if (!r.complete) index.scannedAt = 0;
     const tmp = `${INDEX()}.tmp`;
@@ -85,7 +120,7 @@ export async function runScan(deadlineMs = Infinity) {
 export async function writePcSpecs() {
   const gpu = (await app.getGPUInfo('basic').catch(() => null)) as { gpuDevice?: { description?: string; vendorId?: number }[] } | null;
   const d = screen.getPrimaryDisplay();
-  const free = await fs.statfs('C:\\').then((s) => s.bavail * s.bsize, () => undefined);
+  const free = await fs.statfs(process.platform === 'win32' ? `${process.env.SystemDrive ?? 'C:'}\\` : os.homedir()).then((s) => s.bavail * s.bsize, () => undefined);
   const specs = {
     os: `${os.version()} ${os.release()}`,
     cpu: os.cpus()[0]?.model,

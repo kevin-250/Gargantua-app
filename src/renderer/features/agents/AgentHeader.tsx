@@ -143,9 +143,12 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
             ) : (
               <DropdownMenuItem variant="destructive" onSelect={() => actions.stopAgent(agent.id)}><Square className="fill-current" /> Stop</DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={() => setSkillsOpen(true)}>
-              <Sparkles /> Skills{agent.skills?.length ? ` (${agent.skills.length})` : ''}…
-            </DropdownMenuItem>
+            {/* Skill filter and ponytail are Claude Agent SDK / Claude plugin features. */}
+            {agent.provider === 'claude' && (
+              <DropdownMenuItem onSelect={() => setSkillsOpen(true)}>
+                <Sparkles /> Skills{agent.skills?.length ? ` (${agent.skills.length})` : ''}…
+              </DropdownMenuItem>
+            )}
             {wt && !wt.missing && (
               <>
                 <DropdownMenuSeparator />
