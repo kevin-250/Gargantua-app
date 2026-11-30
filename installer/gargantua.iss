@@ -8,9 +8,9 @@
 [Setup]
 ; Never change this GUID: it is how new versions upgrade the existing install in place.
 AppId={{FF2EDC5D-2B05-4E6D-9E9A-810D0C7EE8E4}
-AppName=Gargantua
+AppName=Argus
 AppVersion={#AppVersion}
-AppVerName=Gargantua {#AppVersion}
+AppVerName=Argus {#AppVersion}
 AppPublisher=kevin-250
 VersionInfoVersion={#AppVersion}
 PrivilegesRequired=lowest
@@ -42,12 +42,17 @@ Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+; The app shows as Argus; folders, AppId and exe keep the old name so upgrades and user data stay in place.
+[InstallDelete]
+Type: files; Name: "{autoprograms}\Gargantua.lnk"
+Type: files; Name: "{autodesktop}\Gargantua.lnk"
+
 [Icons]
-Name: "{autoprograms}\Gargantua"; Filename: "{app}\gargantua.exe"
-Name: "{autodesktop}\Gargantua"; Filename: "{app}\gargantua.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Argus"; Filename: "{app}\gargantua.exe"
+Name: "{autodesktop}\Argus"; Filename: "{app}\gargantua.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\gargantua.exe"; Description: "Launch Gargantua"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\gargantua.exe"; Description: "Launch Argus"; Flags: nowait postinstall skipifsilent
 
 [Code]
 // Workspaces, settings and logs live in %APPDATA%\Gargantua. Kept unless the user says otherwise.
@@ -57,7 +62,7 @@ var
 begin
   Data := ExpandConstant('{userappdata}\Gargantua');
   if (CurUninstallStep = usPostUninstall) and DirExists(Data) and not UninstallSilent then
-    if MsgBox('Also delete your Gargantua data (workspaces list, settings, usage and logs)?' + #13#10#13#10 + Data + #13#10#13#10 +
+    if MsgBox('Also delete your Argus data (workspaces list, settings, usage and logs)?' + #13#10#13#10 + Data + #13#10#13#10 +
               'Your project folders and agent files are never touched.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(Data, True, True, True);
 end;

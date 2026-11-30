@@ -278,7 +278,7 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
   );
 }
 
-const WHERE: Record<string, string> = { cli: 'Terminal', 'sdk-ts': 'Gargantua', 'claude-vscode': 'VS Code', 'claude-desktop': 'Desktop' };
+const WHERE: Record<string, string> = { cli: 'Terminal', 'sdk-ts': 'Argus', 'claude-vscode': 'VS Code', 'claude-desktop': 'Desktop' };
 const when = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** The Claude sessions this agent ran, from the terminal or from Gargantua. Pick one to continue it here. */

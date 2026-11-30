@@ -30,7 +30,7 @@ export function EditAgentDialog({ agent, open, onClose }: { agent: Agent; open: 
         <DialogHeader>
           <DialogTitle>Edit agent</DialogTitle>
           <DialogDescription>
-            {agent.managedFile ? `Also updates .claude/agents/${agent.managedFile}.md.` : 'This agent has no agent file of its own; only Gargantua uses these settings.'} Changes apply the next time it starts.
+            {agent.managedFile ? `Also updates .claude/agents/${agent.managedFile}.md.` : 'This agent has no agent file of its own; only Argus uses these settings.'} Changes apply the next time it starts.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

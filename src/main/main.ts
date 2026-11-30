@@ -401,7 +401,7 @@ const createWindow = () => {
     height: 800,
     minWidth: 1000,
     minHeight: 640,
-    title: 'Gargantua',
+    title: 'Argus',
     // .ico on Windows: crisp at every taskbar and title-bar size.
     icon: path.join(ASSETS, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#212121' : '#ffffff',
@@ -417,6 +417,7 @@ const createWindow = () => {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      devTools: !app.isPackaged, // released builds: no inspector into the app's code
     },
   });
   mainWindow.on('closed', () => (mainWindow = undefined));

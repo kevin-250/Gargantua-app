@@ -9,7 +9,7 @@ module.exports = {
     executableName: 'gargantua',
     // Ships the icons in resources/assets for the window, taskbar and notifications.
     extraResource: ['assets'],
-    win32metadata: { CompanyName: 'kevin-250', ProductName: 'Gargantua', FileDescription: 'Gargantua' },
+    win32metadata: { CompanyName: 'kevin-250', ProductName: 'Argus', FileDescription: 'Argus' },
     // Verify the cached Electron zip with the checksums the electron package ships, instead of fetching SHASUMS256.txt from GitHub.
     download: { checksums: require('electron/checksums.json') },
   },

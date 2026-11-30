@@ -66,7 +66,7 @@ function Card({ icon, title, info, action, className, children }: { icon: ReactN
   );
 }
 
-const SOURCE: Record<AgentProcess['source'], string> = { gargantua: 'Gargantua', terminal: 'Terminal', desktop: 'Claude desktop session', orphan: 'Orphan', other: 'Other' };
+const SOURCE: Record<AgentProcess['source'], string> = { gargantua: 'Argus', terminal: 'Terminal', desktop: 'Claude desktop session', orphan: 'Orphan', other: 'Other' };
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 function ago(t: number) {
   const s = (t - Date.now()) / 1000;
@@ -120,7 +120,7 @@ function RunningAgents() {
     <Card
       icon={<Cpu />}
       title="Running agents"
-      info="Coding-agent processes on this PC, including ones started in a terminal or before Gargantua opened."
+      info="Coding-agent processes on this PC, including ones started in a terminal or before Argus opened."
       action={
         <>
         {orphans.length > 0 && (

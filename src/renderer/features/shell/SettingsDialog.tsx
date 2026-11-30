@@ -363,7 +363,7 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
             </TabsContent>
 
             <TabsContent value="about">
-              <Row title="Gargantua" hint="Runs your installed coding agents. No AI of its own; never stores your logins.">
+              <Row title="Argus" hint="Runs your installed coding agents. No AI of its own; never stores your logins.">
                 <span className="font-mono text-xs text-muted-foreground">v{version}</span>
               </Row>
               <Row title="Data folder" hint="Workspaces, agents and usage totals.">

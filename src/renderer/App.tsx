@@ -67,7 +67,7 @@ function TitleBar() {
   return (
     <header className="flex h-(--titlebar-h) shrink-0 items-center gap-2 bg-sidebar pr-3 pl-[calc(0.75rem+var(--titlebar-inset))] text-xs font-medium text-sidebar-foreground/80 select-none [app-region:drag]">
       <img src={logo} alt="" className="size-4" />
-      Gargantua
+      Argus
     </header>
   );
 }

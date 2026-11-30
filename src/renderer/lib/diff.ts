@@ -93,8 +93,9 @@ export const counts = (rows: Row[]) => ({ add: rows.filter((r) => r.type === 'ad
 export function toolEdits(name: string, input: Record<string, unknown>): FileEdit[] | undefined {
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   const path = s(input.file_path);
-  if (name === 'Edit') return [{ path, oldText: s(input.old_string), newText: s(input.new_string) }];
-  if (name === 'Write') return [{ path, oldText: '', newText: s(input.content) }];
+  // Codex and Gemini report some edits without the text (only a path): no diff then, the output shows what changed.
+  if (name === 'Edit') return typeof input.old_string === 'string' || typeof input.new_string === 'string' ? [{ path, oldText: s(input.old_string), newText: s(input.new_string) }] : undefined;
+  if (name === 'Write') return typeof input.content === 'string' ? [{ path, oldText: '', newText: input.content }] : undefined;
   if (name === 'MultiEdit' && Array.isArray(input.edits)) return input.edits.map((e: Record<string, unknown>) => ({ path, oldText: s(e.old_string), newText: s(e.new_string) }));
   return undefined;
 }

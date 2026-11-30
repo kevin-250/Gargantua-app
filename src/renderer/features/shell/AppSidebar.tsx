@@ -87,7 +87,7 @@ function WorkspaceMenu({ project }: { project: Project }) {
     <ConfirmDialog
       open={removing}
       title={`Remove ${project.name}?`}
-      description="Removes the workspace and its agents from Gargantua. Your files, .claude/agents and Claude sessions are not deleted."
+      description="Removes the workspace and its agents from Argus. Your files, .claude/agents and Claude sessions are not deleted."
       action="Remove workspace"
       onConfirm={() => actions.removeProject(project.id)}
       onClose={() => setRemoving(false)}
@@ -205,7 +205,7 @@ function AccountMenu({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: Them
           <LogOut /> Log out
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onSelect={() => setConfirmQuit(true)}>
-          <Power /> Quit Gargantua
+          <Power /> Quit Argus
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -232,7 +232,7 @@ function AccountMenu({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: Them
     </Dialog>
     <ConfirmDialog
       open={confirmQuit}
-      title="Quit Gargantua?"
+      title="Quit Argus?"
       description={working ? `Stops ${working} running agent${working > 1 ? 's' : ''} and every command ${working > 1 ? 'they' : 'it'} started, then closes the app. Sessions are kept; you can resume them later.` : 'Closes the app. Sessions are kept; you can resume them later.'}
       action="Quit"
       onConfirm={() => void window.gargantua.quit()}

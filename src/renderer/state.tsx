@@ -99,12 +99,12 @@ function useAppState() {
         setVersion(d.version);
         if (d.apiVersion !== API_VERSION) {
           uiLog('warn', 'renderer and main out of sync', { renderer: API_VERSION, main: d.apiVersion ?? 'none' });
-          toast.info('Gargantua was updated', {
+          toast.info('Argus was updated', {
             description: 'Restart to finish the update. Until then some actions may fail.',
             duration: Infinity,
             action: {
               label: 'Restart',
-              onClick: () => void (api().restart?.() ?? Promise.reject()).catch(() => toast.error('Close Gargantua and open it again to finish the update.')),
+              onClick: () => void (api().restart?.() ?? Promise.reject()).catch(() => toast.error('Close Argus and open it again to finish the update.')),
             },
           });
         }

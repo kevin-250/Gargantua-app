@@ -102,7 +102,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
       <div className="space-y-5">
         <div className="space-y-3 text-center">
           <img src={logo} alt="" className="mx-auto size-14" />
-          <h2 className="text-xl font-semibold tracking-tight">Welcome to Gargantua</h2>
+          <h2 className="text-xl font-semibold tracking-tight">Welcome to Argus</h2>
           <p className="text-sm text-muted-foreground">Run teams of coding agents on your own computer, one workspace per project.</p>
         </div>
         <div className="space-y-1.5">
@@ -144,7 +144,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
             }}
           />
           <p id="ob-email-note" className={cn('text-xs', emailError && !validEmail ? 'text-destructive' : 'text-muted-foreground')}>
-            {emailError && !validEmail ? 'Enter a valid email, like you@example.com.' : 'Sent once to register your copy of Gargantua.'}
+            {emailError && !validEmail ? 'Enter a valid email, like you@example.com.' : 'Sent once to register your copy of Argus.'}
           </p>
         </div>
       </div>
@@ -183,7 +183,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
       <div className="space-y-3">
         <div>
           <h2 className="text-lg font-semibold">Which agents do you use?</h2>
-          <p className="text-sm text-muted-foreground">Gargantua runs the coding agents you already have, with your own login.</p>
+          <p className="text-sm text-muted-foreground">Argus runs the coding agents you already have, with your own login.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {providers.map((p) => {
@@ -252,7 +252,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
         overlayClassName="top-(--titlebar-h) bg-secondary backdrop-blur-none supports-backdrop-filter:backdrop-blur-none"
         className="gap-0 overflow-hidden bg-background p-0 shadow-sm sm:max-w-md"
       >
-        <DialogTitle className="sr-only">Set up Gargantua</DialogTitle>
+        <DialogTitle className="sr-only">Set up Argus</DialogTitle>
         <DialogDescription className="sr-only">
           Step {step + 1} of {STEPS}
         </DialogDescription>
@@ -294,7 +294,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
           </span>
           <Button type="button" onClick={() => void next()} aria-disabled={!canNext} className={cn(!canNext && 'opacity-50')}>
             {busy ? <Loader2 className="animate-spin" /> : null}
-            {last ? 'Start using Gargantua' : 'Next'} {!last && !busy && <ArrowRight />}
+            {last ? 'Start using Argus' : 'Next'} {!last && !busy && <ArrowRight />}
           </Button>
         </div>
       </DialogContent>

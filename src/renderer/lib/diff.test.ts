@@ -1,7 +1,7 @@
 // Run: npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counts, diffRows, foldContext, patchFiles } from './diff.ts';
+import { counts, diffRows, foldContext, patchFiles, toolEdits } from './diff.ts';
 
 test('edit rows: numbers, signs and changed words', () => {
   const rows = diffRows('a\nconst x = 1;\nb\n', 'a\nconst x = 2;\nb\n');
@@ -27,4 +27,10 @@ test('git diff splits per file', () => {
   assert.deepEqual(files.map((f) => f.path), ['x.ts', 'y.md']);
   assert.equal((files[0].rows[1] as { oldNo: number }).oldNo, 4);
   assert.deepEqual(counts(files[1].rows), { add: 1, del: 0 });
+});
+
+test('edits without text (Codex, Gemini) give no diff', () => {
+  assert.equal(toolEdits('Edit', { file_path: 'a.ts', description: '2 files' }), undefined);
+  assert.equal(toolEdits('Write', { file_path: 'a.ts' }), undefined);
+  assert.equal(toolEdits('Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' })?.length, 1);
 });

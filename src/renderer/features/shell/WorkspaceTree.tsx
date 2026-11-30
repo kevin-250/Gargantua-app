@@ -96,7 +96,7 @@ function AgentLeaf({ agent, project }: { agent: Agent; project: Project }) {
       <ConfirmDialog
         open={deleting}
         title={`Delete ${agent.name}?`}
-        description={`Removes it from Gargantua.${agent.worktree ? ' Its separate copy is deleted if it has no unsaved work.' : ''} Its past Claude sessions stay on disk.`}
+        description={`Removes it from Argus.${agent.worktree ? ' Its separate copy is deleted if it has no unsaved work.' : ''} Its past Claude sessions stay on disk.`}
         action="Delete agent"
         onConfirm={() => actions.deleteAgent(agent.id, !!fileSlug && withFile)}
         onClose={() => setDeleting(false)}
