@@ -1,3 +1,4 @@
+import { demoMode, playDemo, seedDemo } from './demo';
 import type { ImageInput } from '../shared/events';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import { existsSync } from 'node:fs';
@@ -455,7 +456,9 @@ app.whenReady().then(async () => {
   // An app left open past midnight still checks in for the new day.
   setInterval(() => void heartbeatIfDue(), 3_600_000);
   await agents.reconcileWorktrees().catch(() => undefined);
+  if (demoMode) await seedDemo();
   createWindow();
+  if (demoMode) mainWindow?.webContents.once('did-finish-load', () => setTimeout(() => mainWindow && playDemo(mainWindow), 3000));
   // After the window loads: on macOS the first scan brings up "allow access to Documents/Desktop/Downloads" prompts.
   mainWindow?.webContents.once('did-finish-load', () => void startIndexer());
   app.on('activate', () => {
