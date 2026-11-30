@@ -273,9 +273,6 @@ export function AppSidebar({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <NotificationBell />
-            </SidebarMenuItem>
-            <SidebarMenuItem>
               <SidebarMenuButton tooltip="Add workspace" onClick={addWorkspace}>
                 <FolderPlus /> Add workspace
               </SidebarMenuButton>
@@ -305,6 +302,12 @@ export function AppSidebar({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
       </SidebarContent>
 
       <SidebarFooter>
+        {/* Notifications sit on their own just above the account. */}
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <NotificationBell />
+          </SidebarMenuItem>
+        </SidebarMenu>
         <SidebarMenu>
           <SidebarMenuItem>
             <AccountMenu theme={theme} setTheme={setTheme} />

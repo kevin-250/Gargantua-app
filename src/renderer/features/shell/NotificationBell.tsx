@@ -23,7 +23,7 @@ export function NotificationBell() {
           )}
         </SidebarMenuButton>
       </PopoverTrigger>
-      <PopoverContent side="right" align="start" className="w-96 p-0">
+      <PopoverContent side="right" align="end" className="w-96 p-0">
         <div className="flex items-center gap-1 border-b px-3 py-2">
           <span className="flex-1 text-sm font-medium">Notifications</span>
           <Button variant="ghost" size="sm" disabled={!unread} onClick={() => actions.markBellRead()}>Mark all read</Button>
