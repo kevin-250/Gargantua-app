@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileDiff, GitBranch, GitMerge, History, Maximize2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2 } from 'lucide-react';
+import { Check, FileDiff, GitBranch, GitMerge, History, Maximize2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, Square, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DiffView } from '@/components/DiffView';
 import { patchFiles } from '@/lib/diff';
@@ -23,7 +23,7 @@ import type { Changes, PastSession, PermissionMode } from '../../../shared/model
 import { MODES } from '../shell/SettingsDialog';
 import type { Agent } from '../../model';
 import { errMsg, useApp, useProject } from '../../state';
-import { StatusDot, statusLabel } from './bits';
+import { SkillIcon, StatusDot, statusLabel } from './bits';
 import { SkillsDialog } from './SkillsDialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -251,7 +251,7 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
             {/* Skill filter and ponytail are Claude Agent SDK / Claude plugin features. */}
             {agent.provider === 'claude' && (
               <DropdownMenuItem onSelect={() => setSkillsOpen(true)}>
-                <Sparkles /> Skills{agent.skills?.length ? ` (${agent.skills.length})` : ''}…
+                <SkillIcon /> Skills{agent.skills?.length ? ` (${agent.skills.length})` : ''}…
               </DropdownMenuItem>
             )}
             {wt && !wt.missing && (

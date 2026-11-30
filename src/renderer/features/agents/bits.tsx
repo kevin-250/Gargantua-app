@@ -1,4 +1,4 @@
-import { BookOpen, FilePen, Search, Sparkles, SquareTerminal, Wrench } from 'lucide-react';
+import { BookOpen, FilePen, Puzzle, Search, SquareTerminal, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AgentStatus } from '../../../shared/events';
 import type { Agent, GroupColor, ToolKind } from '../../model';
@@ -15,8 +15,8 @@ export const GROUP_COLORS: Record<GroupColor, { chip: string; line: string; dot:
   yellow: { chip: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', line: 'bg-yellow-400/80', dot: 'bg-yellow-400' },
 };
 
-/** The one skills icon (pills, add-skill search, skills dialog). shortcut: lucide Sparkles, swap here for an official asset. */
-export const SkillIcon = Sparkles;
+/** The one skills icon (pills, add-skill search, skills menu). Swap it here to change it everywhere. */
+export const SkillIcon = Puzzle;
 
 // Colours and animation live in index.css (.status-dot, --status-*).
 const STATUS: Record<AgentStatus, { label: string; pulse?: true; ring?: true }> = {

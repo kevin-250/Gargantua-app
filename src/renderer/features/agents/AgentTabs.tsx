@@ -81,7 +81,7 @@ function GroupChip({ env }: { env: Environment }) {
 }
 
 export function AgentTabs() {
-  const { activeAgentId, attention, actions } = useApp();
+  const { activeAgentId, actions } = useApp();
   const project = useProject();
   const [dragId, setDragId] = useState<string | null>(null);
   const envOf = (id?: string) => project.environments.find((e) => e.id === id);
@@ -109,7 +109,6 @@ export function AgentTabs() {
                     <div
                       role="tab"
                       aria-selected={active}
-                      data-attention={attention[id]}
                       tabIndex={0}
                       draggable
                       onDragStart={() => setDragId(id)}

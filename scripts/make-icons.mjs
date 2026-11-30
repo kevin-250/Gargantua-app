@@ -3,7 +3,8 @@ import sharp from 'sharp';
 import pngToIco from 'png-to-ico';
 import { readFile, writeFile } from 'node:fs/promises';
 
-const svg = await readFile('assets/icon.svg');
+// OS icons (taskbar, exe, notifications) crop the empty margin so the logo fills more of the square; the app's own svg keeps it.
+const svg = Buffer.from((await readFile('assets/icon.svg', 'utf8')).replace('viewBox="0 0 256 256"', 'viewBox="16 16 224 224"'));
 const png = (size) => sharp(svg, { density: 384 }).resize(size, size).png().toBuffer();
 
 await writeFile('assets/icon.png', await png(512));
