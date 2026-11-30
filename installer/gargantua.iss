@@ -1,4 +1,4 @@
-; Gargantua per-user installer. Build with: npm run installer
+; Argus per-user installer. Build with: npm run installer
 ; The version comes from package.json (build-installer.bat passes /DAppVersion), never hard-coded here.
 #ifndef AppVersion
   #error Pass /DAppVersion=x.y.z (npm run installer reads it from package.json)
@@ -14,7 +14,7 @@ AppVerName=Argus {#AppVersion}
 AppPublisher=kevin-250
 VersionInfoVersion={#AppVersion}
 PrivilegesRequired=lowest
-DefaultDirName={localappdata}\Programs\Gargantua
+DefaultDirName={localappdata}\Programs\Argus
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -24,7 +24,7 @@ SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\gargantua.exe
 WizardStyle=modern
 OutputDir=..\out\installer
-OutputBaseFilename=Gargantua-Setup-{#AppVersion}
+OutputBaseFilename=Argus-Setup-{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 #if Ver < 0x07000000
@@ -33,7 +33,7 @@ LZMANumBlockThreads=1
 #else
 LZMANumBlockThreads=4
 #endif
-; Closes a running Gargantua before files are replaced on upgrade.
+; Closes a running Argus before files are replaced on upgrade.
 CloseApplications=yes
 
 [Tasks]
@@ -42,7 +42,7 @@ Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
-; The app shows as Argus; folders, AppId and exe keep the old name so upgrades and user data stay in place.
+; The app shows as Argus; AppId, exe and the data folder keep the old name so upgrades and user data stay in place.
 [InstallDelete]
 Type: files; Name: "{autoprograms}\Gargantua.lnk"
 Type: files; Name: "{autodesktop}\Gargantua.lnk"

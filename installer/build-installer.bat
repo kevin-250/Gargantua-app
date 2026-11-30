@@ -1,5 +1,5 @@
 @echo off
-rem Packages the app, then compiles installer\gargantua.iss into out\installer\Gargantua-Setup-<version>.exe
+rem Packages the app, then compiles installer\gargantua.iss into out\installer\Argus-Setup-<version>.exe
 setlocal
 cd /d "%~dp0.."
 
@@ -18,7 +18,7 @@ if not defined ISCC (
 
 "%ISCC%" /Q "/DAppVersion=%VERSION%" installer\gargantua.iss || exit /b 1
 
-for %%f in ("out\installer\Gargantua-Setup-%VERSION%.exe") do (
+for %%f in ("out\installer\Argus-Setup-%VERSION%.exe") do (
   set /a MB=%%~zf / 1048576
   echo.
   echo Installer: %%~ff
