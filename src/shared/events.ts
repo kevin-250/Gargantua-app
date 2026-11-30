@@ -31,8 +31,10 @@ export type Payloads = {
   status: { status: AgentStatus; sessionId?: string };
   /** A chunk of text still being written; the full 'message' of that role replaces it. */
   message_delta: { id: string; role: 'assistant' | 'thinking'; text: string };
-  message: { id: string; role: 'user' | 'assistant' | 'thinking'; text: string };
-  tool_call: { id: string; name: string; input: Record<string, unknown> };
+  /** queued: a user message sent while a turn runs; it starts when that turn ends. */
+  message: { id: string; role: 'user' | 'assistant' | 'thinking'; text: string; queued?: boolean; images?: number };
+  /** partial: the input as streamed so far (edit tools); a later tool_call with the same id replaces it. */
+  tool_call: { id: string; name: string; input: Record<string, unknown>; partial?: boolean };
   /** task: how a background subagent (Agent with run_in_background) ended; its first tool_result is only "launched". */
   tool_result: { id: string; output: string; isError: boolean; task?: 'completed' | 'failed' | 'stopped' };
   permission_request: { requestId: string; toolName: string; input: Record<string, unknown> };
@@ -41,5 +43,8 @@ export type Payloads = {
   ended: Record<string, never>;
   setup: { state: 'running' | 'done' | 'failed'; line?: string };
 };
+
+/** A pasted image sent with a message: base64 data without the data: prefix. */
+export type ImageInput = { mediaType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'; data: string };
 
 export const payload = <T extends AgentEventType>(e: AgentEvent, _t: T) => e.payload as Payloads[T];

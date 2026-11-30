@@ -1,4 +1,4 @@
-import type { AgentEvent, ProviderId } from '../../shared/events';
+import type { AgentEvent, ImageInput, ProviderId } from '../../shared/events';
 import type { PastSession, PermissionMode } from '../../shared/model';
 
 /** What a supervisor can do with the other agents of its workspace. */
@@ -28,10 +28,13 @@ export type StartOpts = {
 };
 
 export interface AgentHandle {
-  send(text: string): void;
+  /** images: Claude only; other providers get the text. */
+  send(text: string, images?: ImageInput[]): void;
   respondPermission(requestId: string, allow: boolean, always?: boolean, answers?: Record<string, string>): void;
   /** Stops the current turn (like Esc in the terminal); the session stays open. */
   interrupt(): Promise<void>;
+  /** Changes the permission mode of the running session (Claude only). */
+  setPermissionMode?(mode: PermissionMode): Promise<void>;
   stop(): Promise<void>;
   /** PID of the CLI process, once spawned. */
   pid(): number | undefined;

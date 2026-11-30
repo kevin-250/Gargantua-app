@@ -76,6 +76,12 @@ export const IPC = {
   agentPatch: 'agent:patch',
   usage: 'usage:update',
   focusAgent: 'agent:focus',
+  attention: 'agent:attention',
+  bell: 'bell:list',
+  setBell: 'bell:set',
+  openInTerminal: 'agent:open-in-terminal',
+  setPermissionMode: 'agent:permission-mode',
+  listFiles: 'agent:list-files',
 } as const;
 
 /** A coding-agent CLI process running on this PC (Running agents list). */
@@ -155,7 +161,9 @@ export interface GargantuaApi {
 
   /** Starts (or resumes) an agent; creates its worktree and runs setup first when needed. */
   start(projectId: string, agentId: string): Promise<void>;
-  send(agentId: string, text: string): Promise<void>;
+  send(agentId: string, text: string, images?: import('./events').ImageInput[]): Promise<void>;
+  /** The agent folder's files (relative paths), for @ mentions. */
+  listFiles(agentId: string): Promise<string[]>;
   /** answers: replies to an AskUserQuestion card (question text → chosen label(s) or typed text). */
   respondPermission(agentId: string, requestId: string, allow: boolean, always?: boolean, answers?: Record<string, string>): Promise<void>;
   stop(agentId: string): Promise<void>;
@@ -176,5 +184,12 @@ export interface GargantuaApi {
   on(channel: 'agentPatch', cb: (p: { agentId: string; patch: Partial<AgentRecord> }) => void): () => void;
   on(channel: 'usage', cb: (u: UsageDay) => void): () => void;
   on(channel: 'focusAgent', cb: (agentId: string) => void): () => void;
+  on(channel: 'attention', cb: (e: import('./attention').BellEntry) => void): () => void;
+  bell(): Promise<import('./attention').BellEntry[]>;
+  setBell(entries: import('./attention').BellEntry[]): Promise<void>;
+  /** Stops the agent and continues its session in the user's terminal; ok=false: no terminal found, show command. */
+  openInTerminal(agentId: string): Promise<{ ok: boolean; command: string }>;
+  /** Saves and applies the mode to the running session. */
+  setPermissionMode(agentId: string, mode: import('./model').PermissionMode): Promise<void>;
   on(channel: 'providerInstall', cb: (p: { id: string; line?: string; state: 'running' | 'done' | 'failed' }) => void): () => void;
 }

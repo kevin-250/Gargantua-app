@@ -19,7 +19,7 @@ import { AppStateProvider, useApp, useProject } from './state';
 import { modKey } from '@/lib/utils';
 
 function AgentsScreen() {
-  const { actions } = useApp();
+  const { actions, bell } = useApp();
   const project = useProject();
   const collapsed = new Set(project.environments.filter((e) => e.collapsed).map((e) => e.id));
   const open = project.tabs.map((id) => project.agents.find((a) => a.id === id)).filter((a): a is Agent => !!a);
@@ -33,10 +33,17 @@ function AgentsScreen() {
         e.preventDefault();
         actions.setActiveAgentId(shown[n - 1].id);
       }
+      // Mod+Shift+U: the agent that most recently wanted you.
+      const next = modKey(e) && e.shiftKey && e.key.toLowerCase() === 'u' && bell.find((b) => !b.read);
+      if (next) {
+        e.preventDefault();
+        actions.openAgent(next.agentId);
+        actions.markBellRead([next.id]);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [shown, actions]);
+  }, [shown, actions, bell]);
 
   if (project.agents.length === 0) return <EmptyState />;
   return (

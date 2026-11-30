@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC, type GargantuaApi } from '../shared/ipc';
 
 const invoke = (ch: string, ...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
-const PUSH = { event: IPC.event, agentPatch: IPC.agentPatch, usage: IPC.usage, focusAgent: IPC.focusAgent, providerInstall: IPC.providerInstall } as const;
+const PUSH = { event: IPC.event, agentPatch: IPC.agentPatch, usage: IPC.usage, focusAgent: IPC.focusAgent, attention: IPC.attention, providerInstall: IPC.providerInstall } as const;
 
 const api: GargantuaApi = {
   platform: process.platform,
@@ -28,7 +28,8 @@ const api: GargantuaApi = {
   writeSetup: (path, config) => invoke(IPC.writeSetup, path, config),
   approveSetup: (path) => invoke(IPC.approveSetup, path),
   start: (projectId, agentId) => invoke(IPC.start, projectId, agentId),
-  send: (agentId, text) => invoke(IPC.send, agentId, text),
+  send: (agentId, text, images) => invoke(IPC.send, agentId, text, images),
+  listFiles: (agentId) => invoke(IPC.listFiles, agentId),
   respondPermission: (agentId, requestId, allow, always, answers) => invoke(IPC.permission, agentId, requestId, allow, always, answers),
   stop: (agentId) => invoke(IPC.stop, agentId),
   retrySetup: (projectId, agentId) => invoke(IPC.retrySetup, projectId, agentId),
@@ -50,6 +51,10 @@ const api: GargantuaApi = {
   addCodexSkill: (name) => invoke(IPC.addCodexSkill, name),
   interrupt: (agentId) => invoke(IPC.interrupt, agentId),
   useSession: (agentId, sessionId) => invoke(IPC.useSession, agentId, sessionId),
+  bell: () => invoke(IPC.bell),
+  setBell: (entries) => invoke(IPC.setBell, entries),
+  openInTerminal: (agentId) => invoke(IPC.openInTerminal, agentId),
+  setPermissionMode: (agentId, mode) => invoke(IPC.setPermissionMode, agentId, mode),
   log: (level, msg, data) => ipcRenderer.send(IPC.log, level, msg, data),
   on(channel: keyof typeof PUSH, cb: (arg: never) => void) {
     const listener = (_e: IpcRendererEvent, arg: unknown) => cb(arg as never);

@@ -42,7 +42,9 @@ const rowActions = 'absolute top-1/2 right-1 -translate-y-1/2 rounded p-0.5 text
 function AgentLeaf({ agent, project }: { agent: Agent; project: Project }) {
   // Working as a subagent inside another agent's session counts as working.
   const subRunning = runsOf(project, agent).some((r) => r.run.state === 'running');
-  const { activeAgentId, project: current, actions } = useApp();
+  const { activeAgentId, bell, project: current, actions } = useApp();
+  // Its newest unread notification, so the sidebar says what it wants without opening the bell.
+  const note = bell.find((b) => b.agentId === agent.id && !b.read);
   const [renaming, setRenaming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -68,6 +70,7 @@ function AgentLeaf({ agent, project }: { agent: Agent; project: Project }) {
           <StatusDot status={subRunning ? 'working' : agent.status} />
         </span>
       </Button>
+      {note && <p className="truncate pr-2 pb-1 pl-8 text-[11px] leading-4 text-muted-foreground">{note.text}</p>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button className={rowActions} aria-label={`${agent.name} options`}>

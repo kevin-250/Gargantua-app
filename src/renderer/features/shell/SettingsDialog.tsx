@@ -19,11 +19,12 @@ const SHORTCUTS: [string, string][] = [
   [`${MOD}+K`, 'Search and commands'],
   [`${MOD}+B`, 'Collapse sidebar'],
   [`${MOD}+1 … 8`, 'Focus agent pane'],
+  [`${MOD}+Shift+U`, 'Jump to the newest unread notification'],
   ['Enter', 'Send message'],
   ['Shift+Enter', 'New line'],
 ];
 
-const MODES: { id: PermissionMode; label: string }[] = [
+export const MODES: { id: PermissionMode; label: string }[] = [
   { id: 'auto', label: 'Auto (asks only when needed)' },
   { id: 'default', label: 'Ask before edits' },
   { id: 'acceptEdits', label: 'Auto-accept edits' },
@@ -272,8 +273,27 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
                   <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
                 </ToggleGroup>
               </Row>
-              <Row title="Notifications" hint="Windows notification when an agent waits for you.">
+              <Row
+                title="Notifications"
+                hint={`System notification when an agent finishes, needs you or hits an error while the window is not focused.${document.documentElement.dataset.platform === 'linux' ? ' Some Linux desktops show none; the in-app toast always shows.' : ''}`}
+              >
                 <Switch checked={s.notifications} onCheckedChange={(v) => actions.saveSettings({ notifications: v })} />
+              </Row>
+              <Row title="Sound" hint="A different short sound for finished, needs input and error.">
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={s.soundVolume}
+                    disabled={!s.sound}
+                    onChange={(e) => actions.saveSettings({ soundVolume: Number(e.target.value) })}
+                    aria-label="Sound volume"
+                    className="w-24 accent-foreground"
+                  />
+                  <Switch checked={s.sound} onCheckedChange={(v) => actions.saveSettings({ sound: v })} aria-label="Sound" />
+                </div>
               </Row>
               <Row title="Message box on every pane" hint="In grid and columns. Off: only the focused pane shows it.">
                 <Switch checked={s.paneInputs} onCheckedChange={(v) => actions.saveSettings({ paneInputs: v })} />

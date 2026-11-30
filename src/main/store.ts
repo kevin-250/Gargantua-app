@@ -16,6 +16,8 @@ const defaultSettings = (): Settings => ({
   notifications: true,
   paneInputs: false,
   providers: ['claude'],
+  sound: true,
+  soundVolume: 0.6,
 });
 
 const empty = (): StoreData => ({

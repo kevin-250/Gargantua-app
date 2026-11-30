@@ -27,52 +27,61 @@ export const VIEWS: { id: ViewMode; label: string; icon: typeof PanelTop }[] = [
 ];
 
 function GroupChip({ env }: { env: Environment }) {
-  const { actions } = useApp();
+  const { attention, actions } = useApp();
+  const project = useProject();
+  // A collapsed group hides its tabs: the chip glows for them, needs-input/error before finished.
+  const kinds = env.collapsed ? project.agents.filter((a) => a.envId === env.id).map((a) => attention[a.id]) : [];
+  const glow = kinds.find((k) => k && k !== 'finished') ?? kinds.find(Boolean);
   const [renaming, setRenaming] = useState(false);
   return (
     <>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <button
-            onClick={() => actions.toggleGroup(env.id)}
-            className={cn(
-              'relative mx-1 mb-1.5 h-6 shrink-0 self-end rounded-md px-2 text-xs font-medium transition-[background-color,opacity] duration-150 ease-smooth hover:opacity-80 motion-reduce:transition-none',
-              GROUP_COLORS[env.color].chip,
-            )}
-            title={env.collapsed ? 'Expand group' : 'Collapse group'}
-            aria-expanded={!env.collapsed}
-          >
-            {env.name}
-          </button>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem onSelect={() => setRenaming(true)}>Rename group</ContextMenuItem>
-          <ContextMenuSub>
-            <ContextMenuSubTrigger>Colour</ContextMenuSubTrigger>
-            <ContextMenuSubContent>
-              {(Object.keys(GROUP_COLORS) as GroupColor[]).map((c) => (
-                <ContextMenuItem key={c} onSelect={() => actions.recolorGroup(env.id, c)}>
-                  <span className={cn('size-2.5 rounded-full', GROUP_COLORS[c].dot)} />
-                  <span className="capitalize">{c}</span>
-                </ContextMenuItem>
-              ))}
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-          <ContextMenuItem onSelect={() => actions.toggleGroup(env.id)}>{env.collapsed ? 'Expand' : 'Collapse'}</ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => actions.ungroup(env.id)}>Ungroup</ContextMenuItem>
-          <ContextMenuItem variant="destructive" onSelect={() => actions.closeGroup(env.id)}>
-            Close group
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+      <Tooltip>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => actions.toggleGroup(env.id)}
+                className={cn(
+                  'relative mx-1 mb-1.5 h-6 shrink-0 self-end rounded-md px-2 text-xs font-medium transition-[background-color,opacity] duration-150 ease-smooth hover:opacity-80 motion-reduce:transition-none',
+                  GROUP_COLORS[env.color].chip,
+                )}
+                aria-expanded={!env.collapsed}
+                data-attention={glow}
+              >
+                {env.name}
+              </button>
+            </TooltipTrigger>
+          </ContextMenuTrigger>
+          <TooltipContent side="bottom">{env.collapsed ? 'Expand group' : 'Collapse group'}</TooltipContent>
+          <ContextMenuContent>
+            <ContextMenuItem onSelect={() => setRenaming(true)}>Rename group</ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>Colour</ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                {(Object.keys(GROUP_COLORS) as GroupColor[]).map((c) => (
+                  <ContextMenuItem key={c} onSelect={() => actions.recolorGroup(env.id, c)}>
+                    <span className={cn('size-2.5 rounded-full', GROUP_COLORS[c].dot)} />
+                    <span className="capitalize">{c}</span>
+                  </ContextMenuItem>
+                ))}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+            <ContextMenuItem onSelect={() => actions.toggleGroup(env.id)}>{env.collapsed ? 'Expand' : 'Collapse'}</ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={() => actions.ungroup(env.id)}>Ungroup</ContextMenuItem>
+            <ContextMenuItem variant="destructive" onSelect={() => actions.closeGroup(env.id)}>
+              Close group
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      </Tooltip>
       <RenameDialog open={renaming} title="Rename group" value={env.name} onClose={() => setRenaming(false)} onSave={(v) => actions.renameGroup(env.id, v)} />
     </>
   );
 }
 
 export function AgentTabs() {
-  const { activeAgentId, actions } = useApp();
+  const { activeAgentId, attention, actions } = useApp();
   const project = useProject();
   const [dragId, setDragId] = useState<string | null>(null);
   const envOf = (id?: string) => project.environments.find((e) => e.id === id);
@@ -100,6 +109,7 @@ export function AgentTabs() {
                     <div
                       role="tab"
                       aria-selected={active}
+                      data-attention={attention[id]}
                       tabIndex={0}
                       draggable
                       onDragStart={() => setDragId(id)}
@@ -197,7 +207,7 @@ export function AgentTabs() {
                 <v.icon className="size-4" />
               </ToggleGroupItem>
             </TooltipTrigger>
-            <TooltipContent>{v.label}</TooltipContent>
+            <TooltipContent side="bottom">{v.label}</TooltipContent>
           </Tooltip>
         ))}
       </ToggleGroup>
@@ -211,7 +221,7 @@ export function AgentTabs() {
             <BarChart3 className="size-4" />
           </button>
         </TooltipTrigger>
-        <TooltipContent>Workspace usage</TooltipContent>
+        <TooltipContent side="bottom" align="end">Workspace usage</TooltipContent>
       </Tooltip>
     </div>
   );

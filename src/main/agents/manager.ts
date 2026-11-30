@@ -3,14 +3,17 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentEvent, AgentEventType, Payloads } from '../../shared/events';
+import type { AgentEvent, AgentEventType, ImageInput, Payloads } from '../../shared/events';
 import { IPC, type DeleteResult, type MergeResult } from '../../shared/ipc';
-import type { AgentRecord, ProjectRecord, ProviderStatus } from '../../shared/model';
+import type { AgentRecord, PermissionMode, ProjectRecord, ProviderStatus } from '../../shared/model';
 import { createAgentFile, pastSessions, transcriptEvents } from '../claudeFiles';
 import { agentBody } from '../../shared/agentFile';
+import { NEW_SESSION_WORK, workPatch } from '../../shared/workTime';
+import { ATTENTION_DEDUPE_MS, BELL_CAP, attentionOf, type AttentionKind, type BellEntry } from '../../shared/attention';
 import * as g from '../git';
 import { runSetup, runTeardown, type SetupEnv } from '../setup';
 import { addUsage, saveStore, store } from '../store';
+import { openTerminal } from '../platform';
 import { claudeAdapter, killTree } from './claude';
 import { codexAdapter } from './codex';
 import { geminiAdapter } from './gemini';
@@ -22,7 +25,7 @@ function logEvent(name: string, e: AgentEvent) {
   if (e.type === 'status') log('info', 'agent', `status ${String(p.status)}`, { agent: name, session: p.sessionId });
   else if (e.type === 'error') log('error', 'agent', 'error', { agent: name, error: p.message });
   else if (e.type === 'permission_request') log('info', 'agent', 'permission asked', { agent: name, tool: p.toolName });
-  else if (e.type === 'tool_call') log('info', 'agent', 'tool', { agent: name, tool: p.name });
+  else if (e.type === 'tool_call' && !p.partial) log('info', 'agent', 'tool', { agent: name, tool: p.name });
   else if (e.type === 'tool_result' && p.isError) log('warn', 'agent', 'tool failed', { agent: name, output: p.output });
   else if (e.type === 'usage') log('info', 'agent', 'turn done', { agent: name, tokens: p.tokens, costUsd: p.costUsd, ms: p.durationMs });
   else if (e.type === 'ended') log('info', 'agent', 'process ended', { agent: name });
@@ -186,6 +189,8 @@ async function startAgentNow(projectId: string, agentId: string) {
   const { project, agent } = findAgent(projectId, agentId);
   const adapter = ADAPTERS[agent.provider];
   if (!adapter) throw new Error(`${agent.provider} is not supported yet`);
+  // A turn the app quit in the middle of has no end time: drop it rather than count the downtime.
+  if (agent.turnStartedAt) await patchAgent(agent, { turnStartedAt: undefined });
   await adapter.detect();
   pushEvent(agentId, 'status', { status: 'starting' });
 
@@ -276,9 +281,17 @@ async function startAgentNow(projectId: string, agentId: string) {
     logEvent(agent.name, e);
     if (e.type === 'status') {
       const p = e.payload as Payloads['status'];
-      if (p.sessionId && p.sessionId !== agent.claudeSessionId) await patchAgent(agent, { claudeSessionId: p.sessionId });
-      if (p.status === 'waiting') notifyWaiting(agent);
-    } else if (e.type === 'usage') {
+      // A first session id (was undefined) is the same session the timer already started on.
+      if (p.sessionId && p.sessionId !== agent.claudeSessionId)
+        await patchAgent(agent, agent.claudeSessionId ? { claudeSessionId: p.sessionId, ...NEW_SESSION_WORK } : { claudeSessionId: p.sessionId });
+    }
+    const work = workPatch(findAgentAnywhere(agentId).agent, e, Date.now());
+    if (work) await patchAgent(findAgentAnywhere(agentId).agent, work);
+    if (!e.sub) {
+      const att = attentionOf(e, lastReply.get(agentId));
+      if (att) raiseAttention(findAgentAnywhere(agentId).agent, att.kind, att.text);
+    }
+    if (e.type === 'usage') {
       const u = e.payload as Payloads['usage'];
       const live = findAgentAnywhere(agentId).agent;
       await patchAgent(live, { tokens: (live.tokens ?? 0) + u.tokens, costUsd: (live.costUsd ?? 0) + u.costUsd });
@@ -350,11 +363,31 @@ function teamBridge(projectId: string, supervisorId: string): TeamBridge {
   };
 }
 
-function notifyWaiting(agent: AgentRecord) {
+const lastAttention = new Map<string, number>();
+const TITLE: Record<AttentionKind, string> = { 'needs-input': 'needs you', error: 'hit an error', finished: 'finished' };
+
+/** Glow, toast and bell entry (renderer), plus an OS notification when the window isn't focused. Skipped while the user is looking at that agent. */
+function raiseAttention(agent: AgentRecord, kind: AttentionKind, text: string) {
   const w = win();
   if (w?.isFocused() && activeAgentInUi === agent.id) return;
+  const now = Date.now();
+  if (now - (lastAttention.get(agent.id + kind) ?? 0) < ATTENTION_DEDUPE_MS) return;
+  lastAttention.set(agent.id + kind, now);
+  const entry: BellEntry = { id: `b-${now}-${agent.id}`, agentId: agent.id, agentName: agent.name, kind, text, ts: now };
+  store().bell = [entry, ...(store().bell ?? [])].slice(0, BELL_CAP);
+  void saveStore();
+  send(IPC.attention, entry);
+  if (!w?.isFocused()) notifyOS(agent, kind, text);
+}
+
+export function setBell(entries: BellEntry[]) {
+  store().bell = entries.slice(0, BELL_CAP);
+  return saveStore();
+}
+
+function notifyOS(agent: AgentRecord, kind: AttentionKind, text: string) {
   if (!store().settings.notifications || !Notification.isSupported()) return;
-  const n = new Notification({ title: `${agent.name} is waiting for you`, body: 'Open Gargantua to answer.', icon: ICON });
+  const n = new Notification({ title: `${agent.name} ${TITLE[kind]}`, body: text, icon: ICON });
   n.on('click', () => {
     const bw = win();
     if (bw) {
@@ -366,14 +399,22 @@ function notifyWaiting(agent: AgentRecord) {
   n.show();
 }
 
-export async function sendToAgent(agentId: string, text: string) {
+export async function sendToAgent(agentId: string, text: string, images: ImageInput[] = []) {
   const { project } = findAgentAnywhere(agentId);
   // Show the message right away, not after the agent has finished starting.
-  pushEvent(agentId, 'message', { id: `u-${Date.now()}`, role: 'user', text });
+  const busy = running.has(agentId) && ['working', 'waiting'].includes(lastStatus.get(agentId) ?? '');
+  pushEvent(agentId, 'message', { id: `u-${Date.now()}`, role: 'user', text, ...(busy ? { queued: true } : {}), ...(images.length ? { images: images.length } : {}) });
   if (!running.has(agentId)) await startAgent(project.id, agentId);
   const r = running.get(agentId)!;
   await r.ready;
-  r.handle.send(text);
+  r.handle.send(text, images);
+}
+
+/** Files of the agent's folder for @ mentions (git-tracked and untracked, not ignored); [] outside a repo. */
+export async function listFiles(agentId: string) {
+  const { project, agent } = findAgentAnywhere(agentId);
+  const out = await g.git(agent.cwd ?? agent.home ?? project.path, ['ls-files', '--cached', '--others', '--exclude-standard']).catch(() => '');
+  return out.split(/\r?\n/).filter(Boolean).slice(0, 20_000);
 }
 
 /** Stop the current turn without ending the session. */
@@ -441,7 +482,7 @@ export async function useSession(agentId: string, sessionId: string | null) {
   const { agent } = findAgentAnywhere(agentId);
   if (running.has(agentId)) await stopAgent(agentId, false);
   log('info', 'agent', 'use session', { agent: agent.name, session: sessionId ?? 'new' });
-  await patchAgent(agent, { claudeSessionId: sessionId ?? undefined });
+  await patchAgent(agent, { claudeSessionId: sessionId ?? undefined, ...NEW_SESSION_WORK });
 }
 
 export async function transcript(agentId: string) {
@@ -567,3 +608,31 @@ export async function claudeLogout() {
 }
 
 export { killTree };
+
+/**
+ * Continues the agent's session in the user's own terminal: stops our SDK process first so two processes never
+ * write one session. Sending a message from the app later resumes the same session here again.
+ */
+export async function openInTerminal(agentId: string): Promise<{ ok: boolean; command: string }> {
+  const { project, agent } = findAgentAnywhere(agentId);
+  if (agent.provider !== 'claude') throw new Error('Only Claude agents can continue in a terminal for now.');
+  const name = agent.claudeAgent ?? agent.managedFile;
+  const safe = (s: string) => /^[\w.-]+$/.test(s);
+  if ((agent.claudeSessionId && !safe(agent.claudeSessionId)) || (name && !safe(name))) throw new Error('Unexpected session or agent name.');
+  const command = ['claude', ...(agent.claudeSessionId ? ['--resume', agent.claudeSessionId] : []), ...(name ? ['--agent', name] : [])].join(' ');
+  if (running.has(agentId)) await stopAgent(agentId, false);
+  const cwd = agent.cwd ?? agent.home ?? project.path;
+  log('info', 'agent', 'open in terminal', { agent: agent.name, cwd, command });
+  return { ok: await openTerminal(cwd, command), command };
+}
+
+const MODES: PermissionMode[] = ['auto', 'default', 'acceptEdits', 'plan'];
+
+/** Saves the agent's permission mode and applies it to its running session right away (no restart). */
+export async function setPermissionMode(agentId: string, mode: PermissionMode) {
+  if (!MODES.includes(mode)) throw new Error('Unknown permission mode');
+  const { agent } = findAgentAnywhere(agentId);
+  await patchAgent(agent, { permissionMode: mode });
+  await running.get(agentId)?.handle.setPermissionMode?.(mode);
+  log('info', 'agent', 'permission mode', { agent: agent.name, mode, live: running.has(agentId) });
+}

@@ -1,4 +1,4 @@
-import { BookOpen, FilePen, Search, SquareTerminal, Wrench } from 'lucide-react';
+import { BookOpen, FilePen, Search, Sparkles, SquareTerminal, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AgentStatus } from '../../../shared/events';
 import type { Agent, GroupColor, ToolKind } from '../../model';
@@ -15,21 +15,31 @@ export const GROUP_COLORS: Record<GroupColor, { chip: string; line: string; dot:
   yellow: { chip: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', line: 'bg-yellow-400/80', dot: 'bg-yellow-400' },
 };
 
-const STATUS: Record<AgentStatus, { dot: string; label: string }> = {
-  starting: { dot: 'bg-zinc-400 motion-safe:animate-pulse', label: 'Starting' },
-  working: { dot: 'bg-foreground/70 motion-safe:animate-pulse', label: 'Working' },
-  waiting: { dot: 'bg-amber-500 motion-safe:animate-pulse', label: 'Waiting for you' },
-  done: { dot: 'bg-emerald-500', label: 'Done' },
-  error: { dot: 'bg-red-500', label: 'Error' },
-  stopped: { dot: 'bg-zinc-300 dark:bg-zinc-600', label: 'Stopped' },
+/** The one skills icon (pills, add-skill search, skills dialog). shortcut: lucide Sparkles, swap here for an official asset. */
+export const SkillIcon = Sparkles;
+
+// Colours and animation live in index.css (.status-dot, --status-*).
+const STATUS: Record<AgentStatus, { label: string; pulse?: true; ring?: true }> = {
+  starting: { label: 'Starting', pulse: true },
+  working: { label: 'Working', pulse: true },
+  waiting: { label: 'Waiting for you', ring: true },
+  done: { label: 'Done' },
+  error: { label: 'Error', ring: true },
+  stopped: { label: 'Stopped' },
 };
 
 export const statusLabel = (s: AgentStatus) => STATUS[s].label;
 
 export function StatusDot({ status, className }: { status: AgentStatus; className?: string }) {
+  const s = STATUS[status];
   return (
-    <span className={cn('inline-flex size-1.5 shrink-0 rounded-full', STATUS[status].dot, className)} title={STATUS[status].label}>
-      <span className="sr-only">{STATUS[status].label}</span>
+    <span
+      className={cn('status-dot inline-flex shrink-0 rounded-full', className)}
+      style={{ '--c': `var(--status-${status})` } as React.CSSProperties}
+      data-pulse={s.pulse}
+      data-ring={s.ring}
+    >
+      <span className="sr-only">{s.label}</span>
     </span>
   );
 }

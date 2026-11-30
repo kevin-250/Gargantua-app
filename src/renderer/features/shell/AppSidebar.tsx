@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useState } from 'react';
 import {
   BarChart3,
@@ -63,6 +64,7 @@ import { errMsg, isSupervisor, newId, useApp } from '../../state';
 import type { ProviderId } from '../../../shared/events';
 import { ProviderLogo, StatusDot } from '../agents/bits';
 import { WorkspaceTree } from './WorkspaceTree';
+import { NotificationBell } from './NotificationBell';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MOD } from '@/lib/utils';
 
@@ -271,6 +273,9 @@ export function AppSidebar({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
+              <NotificationBell />
+            </SidebarMenuItem>
+            <SidebarMenuItem>
               <SidebarMenuButton tooltip="Add workspace" onClick={addWorkspace}>
                 <FolderPlus /> Add workspace
               </SidebarMenuButton>
@@ -287,9 +292,14 @@ export function AppSidebar({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
 
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
           <SidebarGroupLabel>Workspaces</SidebarGroupLabel>
-          <SidebarGroupAction onClick={addWorkspace} title="Add workspace" aria-label="Add workspace">
-            <FolderPlus />
-          </SidebarGroupAction>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SidebarGroupAction onClick={addWorkspace} aria-label="Add workspace">
+                <FolderPlus />
+              </SidebarGroupAction>
+            </TooltipTrigger>
+            <TooltipContent side="right">Add workspace</TooltipContent>
+          </Tooltip>
           <WorkspaceTree menu={(p) => <WorkspaceMenu project={p} />} />
         </SidebarGroup>
       </SidebarContent>

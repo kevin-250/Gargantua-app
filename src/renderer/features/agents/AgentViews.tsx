@@ -1,3 +1,4 @@
+import { SkillPills } from './SkillPills';
 import { useState } from 'react';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { cn } from '@/lib/utils';
@@ -16,7 +17,7 @@ const isBusy = (a: Agent) => a.status === 'working' || a.status === 'starting' |
 
 /** Same pane in every multi-agent layout: header, conversation, own prompt box. */
 export function AgentPane({ agent, index }: { agent: Agent; index: number }) {
-  const { activeAgentId, settingsData, actions } = useApp();
+  const { activeAgentId, attention, settingsData, actions } = useApp();
   const project = useProject();
   const env = project.environments.find((e) => e.id === agent.envId);
   const active = agent.id === activeAgentId;
@@ -26,6 +27,7 @@ export function AgentPane({ agent, index }: { agent: Agent; index: number }) {
     <section
       onMouseDown={() => actions.setActiveAgentId(agent.id)}
       aria-label={agent.name}
+      data-attention={attention[agent.id]}
       className={cn(
         'group/pane relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-background',
         active && 'border-foreground/25',
@@ -80,14 +82,17 @@ function AgentBody({ agent, compact, hideInput }: { agent: Agent; compact?: bool
   const onlyRuns = runs.length > 0 && !agent.chat.length && !agent.claudeSessionId;
   const prompt = hideInput ? null : (
     <div className={compact ? 'shrink-0 p-2' : 'mx-auto w-full max-w-3xl shrink-0 px-6 pb-5'}>
+      {agent.provider === 'claude' && <SkillPills agent={agent} />}
       <PromptBox
         compact={compact}
         busy={isBusy(agent)}
         onStop={() => actions.interrupt(agent.id)}
-        onSend={(t) => {
+        onSend={(t, images) => {
           actions.showRuns(null);
-          void actions.sendMessage(agent.id, t);
+          void actions.sendMessage(agent.id, t, images);
         }}
+        images={agent.provider === 'claude'}
+        listFiles={() => window.gargantua.listFiles(agent.id)}
         placeholder={onlyRuns ? `Start ${agent.name} on its own…` : `Message ${agent.name}…`}
       />
     </div>
@@ -116,11 +121,12 @@ function AgentBody({ agent, compact, hideInput }: { agent: Agent; compact?: bool
 }
 
 function StripTile({ agent }: { agent: Agent }) {
-  const { actions } = useApp();
+  const { attention, actions } = useApp();
   const last = [...agent.chat].reverse().find((c) => c.kind === 'user' || c.kind === 'assistant');
   return (
     <button
       onClick={() => actions.setActiveAgentId(agent.id)}
+      data-attention={attention[agent.id]}
       className={cn(
         'flex h-full w-56 shrink-0 flex-col gap-1 rounded-lg border bg-background p-3 text-left transition-[background-color] duration-150 ease-smooth hover:bg-muted/50 motion-reduce:transition-none',
         agent.status === 'waiting' && 'border-amber-400',

@@ -1,8 +1,9 @@
 import { execFile, spawn } from 'node:child_process';
 import { createSdkMcpServer, query, tool, type PermissionResult, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { AgentEvent, AgentEventType, Payloads } from '../../shared/events';
+import type { AgentEvent, AgentEventType, ImageInput, Payloads } from '../../shared/events';
 import { blockText } from '../claudeFiles';
+import { parsePartialJson } from '../../shared/partialJson';
 import { isWin, which } from '../platform';
 import { taskkill } from '../processes';
 import { locate } from '../providers';
@@ -34,6 +35,10 @@ const run = (file: string, args: string[]) =>
     execFile(file, args, { windowsHide: true, timeout: 20_000 }, (err, out) => (err ? reject(err) : resolve(out))),
   );
 
+/** Edit tools whose input streams into a live diff, and how often (ms) it updates. */
+const LIVE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write']);
+const LIVE_TOOL_MS = 200;
+
 /** Kills a process and all its children (tools the agent started). */
 export const killTree = (pid: number) => (isWin ? run('taskkill', ['/PID', String(pid), '/T', '/F']).catch(() => undefined) : taskkill(pid).then(() => undefined));
 
@@ -42,8 +47,11 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
   private items: SDKUserMessage[] = [];
   private wake?: () => void;
   private closed = false;
-  push(text: string) {
-    this.items.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: '' } as SDKUserMessage);
+  push(text: string, images: ImageInput[] = []) {
+    const content = images.length
+      ? [...images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } })), ...(text ? [{ type: 'text' as const, text }] : [])]
+      : text;
+    this.items.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' } as SDKUserMessage);
     this.wake?.();
   }
   close() {
@@ -136,6 +144,8 @@ export const claudeAdapter: AgentAdapter = {
 
     const toolNames = new Map<string, string>();
     const liveMsg = new Map<string, string>(); // API message id being streamed, per session/subagent
+    // Edit tools' input JSON as it streams, per content block, so the diff grows while Claude writes it.
+    const liveTool = new Map<string, { id: string; name: string; json: string; sent: number }>();
     let interrupted = false;
     const handle = (m: SDKMessage) => {
       switch (m.type) {
@@ -147,6 +157,17 @@ export const claudeAdapter: AgentAdapter = {
             const id = `live-${liveMsg.get(sub ?? '')}-${ev.index}`;
             if (ev.delta.type === 'text_delta') emit('message_delta', { id, role: 'assistant', text: ev.delta.text }, sub);
             else if (ev.delta.type === 'thinking_delta') emit('message_delta', { id, role: 'thinking', text: ev.delta.thinking }, sub);
+            else if (ev.delta.type === 'input_json_delta') {
+              const t = liveTool.get(id);
+              if (t) {
+                t.json += ev.delta.partial_json;
+                // A few updates a second is enough to watch; the full input follows with the assistant message.
+                const input = Date.now() - t.sent > LIVE_TOOL_MS && parsePartialJson(t.json);
+                if (input) (t.sent = Date.now()), emit('tool_call', { id: t.id, name: t.name, input, partial: true }, sub);
+              }
+            }
+          } else if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use' && LIVE_TOOLS.has(ev.content_block.name)) {
+            liveTool.set(`live-${liveMsg.get(sub ?? '')}-${ev.index}`, { id: ev.content_block.id, name: ev.content_block.name, json: '', sent: 0 });
           }
           break;
         }
@@ -218,11 +239,11 @@ export const claudeAdapter: AgentAdapter = {
     })();
 
     return {
-      send(text) {
+      send(text, images) {
         // The user's message is shown by the manager (before start); here only the status.
         interrupted = false;
         emit('status', { status: 'working' });
-        inbox.push(text);
+        inbox.push(text, images);
       },
       respondPermission(requestId, allow, always, answers) {
         const p = pending.get(requestId);
@@ -235,6 +256,9 @@ export const claudeAdapter: AgentAdapter = {
             : { behavior: 'deny', message: p.toolName === 'AskUserQuestion' ? 'The user skipped these questions.' : p.toolName === 'ExitPlanMode' ? 'The user wants to keep planning; do not start yet.' : 'The user denied this action.' },
         );
         emit('status', { status: 'working' });
+      },
+      async setPermissionMode(mode) {
+        await q.setPermissionMode(mode as never);
       },
       async interrupt() {
         interrupted = true;

@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import type { ProviderId } from '../shared/events';
+import type { ImageInput, ProviderId } from '../shared/events';
 import type { AgentRecord, PonytailLevel, GroupColor, OnboardingExtra, ProjectRecord, ProviderStatus, Settings, UsageDay, ViewMode } from '../shared/model';
 import { applyEvent, emptyRuntime, type Agent, type AgentRuntime, type Project } from './model';
 import { API_VERSION, type ThemeMode } from '../shared/ipc';
+import { playAttentionSound } from './lib/sounds';
+import { BELL_CAP, outranks, type AttentionKind, type BellEntry } from '../shared/attention';
 
 export type SettingsTab = 'general' | 'defaults' | 'usage' | 'providers' | 'skills' | 'shortcuts' | 'about';
 
@@ -47,6 +49,9 @@ export const isSupervisor = (a: { kind?: string }) => a.kind === 'supervisor';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
 
+/** Attention kind → status colour token (index.css --status-*), so dot, glow and toast match. */
+export const ATTENTION_STATUS: Record<AttentionKind, string> = { 'needs-input': 'waiting', error: 'error', finished: 'done' };
+
 function useAppState() {
   const [records, setRecords] = useState<ProjectRecord[]>([]);
   const [runtime, setRuntime] = useState<Record<string, AgentRuntime>>({});
@@ -57,8 +62,13 @@ function useAppState() {
   const [addOpen, setAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [usage, setUsage] = useState<UsageDay>({ tokens: 0, costUsd: 0 });
+  /** Agents that want the user (glow), until that agent is focused. */
+  const [attention, setAttention] = useState<Record<string, AttentionKind>>({});
+  const [bell, setBellState] = useState<BellEntry[]>([]);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [settingsData, setSettingsData] = useState<Settings | null>(null);
+  const settingsRef = useRef(settingsData);
+  settingsRef.current = settingsData;
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [version, setVersion] = useState('');
   const [installs, setInstalls] = useState<Record<string, { state: 'running' | 'done' | 'failed'; log: string[] }>>({});
@@ -113,6 +123,20 @@ function useAppState() {
         setRecords((ps) => ps.map((p) => ({ ...p, agents: p.agents.map((a) => (a.id === agentId ? { ...a, ...patch } : a)) }))),
       ),
       api().on('usage', setUsage),
+      api().on('attention', (e) => {
+        setAttention((m) => (outranks(e.kind, m[e.agentId]) ? { ...m, [e.agentId]: e.kind } : m));
+        setBellState((b) => [e, ...b].slice(0, BELL_CAP));
+        const st = settingsRef.current;
+        if (st?.sound && !document.hasFocus()) playAttentionSound(e.kind, st.soundVolume);
+        // One toast per agent and kind: a repeat replaces it instead of stacking.
+        toast(`${e.agentName} ${e.kind === 'finished' ? 'finished' : e.kind === 'error' ? 'hit an error' : 'needs you'}`, {
+          id: e.agentId + e.kind,
+          description: e.text,
+          className: `attention-toast`,
+          style: { '--g': `var(--status-${ATTENTION_STATUS[e.kind]})` } as React.CSSProperties,
+          action: { label: 'Show', onClick: () => openRef.current(e.agentId) },
+        });
+      }),
       api().on('providerInstall', (p) =>
         setInstalls((m) => ({ ...m, [p.id]: { state: p.state, log: [...(p.state === 'running' && m[p.id]?.state !== 'running' ? [] : (m[p.id]?.log ?? [])), ...(p.line ? [p.line] : [])].slice(-200) } })),
       ),
@@ -156,6 +180,7 @@ function useAppState() {
 
   const setActiveAgentId = useCallback((id: string | null) => {
     setActiveAgentIdState(id);
+    if (id) setAttention((m) => (m[id] ? (({ [id]: _, ...rest }) => rest)(m) : m));
     setOpenRun((r) => (r && r.viewerId === id ? r : null));
     setRunsListFor((v) => (v === id ? v : null));
     api().setActiveAgent(id);
@@ -196,7 +221,12 @@ function useAppState() {
   }, []);
   useEffect(() => void syncOutside(activeAgentId), [activeAgentId]);
   useEffect(() => {
-    const onFocus = () => void syncOutside(activeAgentIdRef.current);
+    const onFocus = () => {
+      const id = activeAgentIdRef.current;
+      void syncOutside(id);
+      if (id) setAttention((m) => (m[id] ? (({ [id]: _, ...rest }) => rest)(m) : m));
+    };
+    void api().bell().then(setBellState, () => {});
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, []);
@@ -380,11 +410,11 @@ function useAppState() {
       updateCurrent((p) => ({ ...p, agents: p.agents.filter((x) => x.id !== id), tabs: p.tabs.filter((t) => t !== id) }));
       if (activeAgentId === id) setActiveAgentId(project.tabs.find((t) => t !== id) ?? null);
     },
-    async sendMessage(agentId: string, text: string) {
+    async sendMessage(agentId: string, text: string, images?: ImageInput[]) {
       uiLog('info', 'send message', { agentId, chars: text.length });
       setRt(agentId, (r) => ({ ...r, status: r.status === 'stopped' ? 'starting' : r.status }));
       await api()
-        .send(agentId, text)
+        .send(agentId, text, images)
         .catch((e) => setRt(agentId, (r) => ({ ...r, status: 'error', chat: [...r.chat, { id: newId('err'), kind: 'error', text: errMsg(e) }] })));
     },
     answerPermission(agentId: string, requestId: string, answer: 'allow' | 'deny' | 'always', answers?: Record<string, string>) {
@@ -472,6 +502,18 @@ function useAppState() {
     /** Agents in a workspace right now (after an action that has not re-rendered yet). */
     agentCount: (pid: string) => latest.current.find((p) => p.id === pid)?.agents.length,
     setPaletteOpen,
+    /** Marks bell entries read (all when ids is omitted). */
+    markBellRead(ids?: string[]) {
+      setBellState((b) => {
+        const next = b.map((x) => (!ids || ids.includes(x.id) ? { ...x, read: true } : x));
+        void api().setBell(next);
+        return next;
+      });
+    },
+    clearBell() {
+      setBellState([]);
+      void api().setBell([]);
+    },
   };
 
   // Clicking a Windows notification focuses that agent.
@@ -480,7 +522,7 @@ function useAppState() {
   useEffect(() => api().on('focusAgent', (id) => openRef.current(id)), []);
 
   const userName = settingsData?.userName ?? '';
-  return { loaded, projects, project, activeAgentId, settings, createOpen, addOpen, paletteOpen, usage, providers, userName, settingsData, showOnboarding, version, installs, stats, openRun, runsListFor, actions };
+  return { attention, bell, loaded, projects, project, activeAgentId, settings, createOpen, addOpen, paletteOpen, usage, providers, userName, settingsData, showOnboarding, version, installs, stats, openRun, runsListFor, actions };
 }
 
 type AppState = ReturnType<typeof useAppState>;

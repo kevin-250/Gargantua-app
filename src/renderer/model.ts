@@ -1,3 +1,4 @@
+import { toolEdits, type FileEdit } from './lib/diff.ts';
 import type { AgentEvent, AgentStatus, Payloads } from '../shared/events';
 import type { AgentRecord, ProjectRecord } from '../shared/model';
 
@@ -7,7 +8,7 @@ export type ToolKind = 'read' | 'edit' | 'bash' | 'search' | 'other';
 
 export type ChatItem =
   /** ts: when it was sent (ms); absent for old items without one. */
-  | { id: string; kind: 'user' | 'assistant' | 'reasoning' | 'error'; text: string; ts?: number }
+  | { id: string; kind: 'user' | 'assistant' | 'reasoning' | 'error'; text: string; ts?: number; queued?: boolean; images?: number }
   | {
       id: string;
       kind: 'tool';
@@ -15,7 +16,8 @@ export type ChatItem =
       title: string;
       input: Record<string, unknown>;
       output?: string;
-      diff?: string;
+      /** File changes of an edit tool, for DiffView. */
+      edits?: FileEdit[];
       state: 'running' | 'done' | 'error';
     }
   /** toolName/input: AskUserQuestion and ExitPlanMode get their own cards. answers: what the user picked or typed. */
@@ -56,15 +58,6 @@ function toolTitle(name: string, input: Record<string, unknown>) {
   const arg = input.command ?? input.description ?? input.pattern ?? input.query ?? input.url;
   const file = short(input.file_path ?? input.notebook_path ?? input.path);
   return `${name}${file ? ` ${file}` : typeof arg === 'string' ? ` ${arg.slice(0, 80)}` : ''}`;
-}
-
-function toolDiff(name: string, input: Record<string, unknown>) {
-  const lines = (s: unknown, p: string) => (typeof s === 'string' ? s.split('\n').map((l) => p + l) : []);
-  if (name === 'Edit') return [...lines(input.old_string, '-'), ...lines(input.new_string, '+')].join('\n');
-  if (name === 'Write') return lines(input.content, '+').slice(0, 400).join('\n');
-  if (name === 'MultiEdit' && Array.isArray(input.edits))
-    return input.edits.flatMap((e: Record<string, unknown>) => [...lines(e.old_string, '-'), ...lines(e.new_string, '+'), '']).join('\n');
-  return undefined;
 }
 
 const SPAWN_TOOLS = new Set(['Agent', 'Task']);
@@ -122,7 +115,11 @@ export function applyEvent(rt: AgentRuntime, e: AgentEvent): AgentRuntime {
       const status = (e.payload as Payloads['status']).status;
       // A turn that ended mid-stream leaves no half-written text behind.
       const over = status === 'done' || status === 'error' || status === 'stopped';
-      return { ...rt, status, chat: over ? rt.chat.filter((c) => !isLive(c)) : rt.chat };
+      if (over) return { ...rt, status, chat: rt.chat.filter((c) => !isLive(c)) };
+      // The next turn has started: queued messages are being worked on now.
+      if (status === 'working' && rt.chat.some((c) => 'queued' in c && c.queued))
+        return { ...rt, status, chat: rt.chat.map((c) => ('queued' in c && c.queued ? { ...c, queued: false } : c)) };
+      return { ...rt, status };
     }
     case 'message_delta': {
       const p = e.payload as Payloads['message_delta'];
@@ -135,18 +132,23 @@ export function applyEvent(rt: AgentRuntime, e: AgentEvent): AgentRuntime {
       if (rt.chat.some((c) => c.id === p.id)) return rt;
       const kind = p.role === 'thinking' ? 'reasoning' : p.role;
       // The finished block replaces its streamed copy.
-      return { ...rt, chat: [...rt.chat.filter((c) => !(isLive(c) && c.kind === kind)), { id: p.id, kind, text: p.text, ...(e.ts ? { ts: e.ts } : {}) }] };
+      return { ...rt, chat: [...rt.chat.filter((c) => !(isLive(c) && c.kind === kind)), { id: p.id, kind, text: p.text, ...(e.ts ? { ts: e.ts } : {}), ...(p.queued ? { queued: true } : {}), ...(p.images ? { images: p.images } : {}) }] };
     }
     case 'tool_call': {
       const p = e.payload as Payloads['tool_call'];
-      if (rt.chat.some((c) => c.id === p.id)) return rt;
+      const known = rt.chat.find((c) => c.id === p.id);
+      // A running tool's input may arrive in pieces (live edits): the newer input replaces the older.
+      if (known)
+        return known.kind === 'tool' && known.state === 'running'
+          ? { ...rt, chat: rt.chat.map((c) => (c === known ? { ...known, title: toolTitle(p.name, p.input), input: p.input, edits: toolEdits(p.name, p.input) } : c)) }
+          : rt;
       const item: ChatItem = {
         id: p.id,
         kind: 'tool',
         tool: TOOL_KIND[p.name] ?? 'other',
         title: toolTitle(p.name, p.input),
         input: p.input,
-        diff: toolDiff(p.name, p.input),
+        edits: toolEdits(p.name, p.input),
         state: 'running',
       };
       return { ...rt, chat: [...rt.chat, item] };

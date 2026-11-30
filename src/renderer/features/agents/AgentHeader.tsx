@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Check, FileDiff, GitBranch, GitMerge, History, Maximize2, MoreHorizontal, Plus, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, FileDiff, GitBranch, GitMerge, History, Maximize2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { CodeBlock } from '@/components/ai-elements/code-block';
+import { DiffView } from '@/components/DiffView';
+import { patchFiles } from '@/lib/diff';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,15 +10,51 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import type { Changes, PastSession } from '../../../shared/model';
+import type { Changes, PastSession, PermissionMode } from '../../../shared/model';
+import { MODES } from '../shell/SettingsDialog';
 import type { Agent } from '../../model';
 import { errMsg, useApp, useProject } from '../../state';
 import { StatusDot, statusLabel } from './bits';
 import { SkillsDialog } from './SkillsDialog';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatDuration } from '../../../shared/workTime';
+
+/** Active working time of this session; computed from timestamps so a throttled window can't drift. */
+function WorkTimer({ agent }: { agent: Agent }) {
+  const [now, setNow] = useState(Date.now);
+  const start = agent.turnStartedAt;
+  useEffect(() => {
+    if (!start) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [start]);
+  const turn = start ? Math.max(0, now - start) : 0;
+  const total = (agent.workMs ?? 0) + turn;
+  if (!total) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">· {formatDuration(total)}</span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="grid gap-0.5 text-xs">
+        {start && <span>This turn: {formatDuration(turn)}</span>}
+        <span>Session working time: {formatDuration(total)}</span>
+        {agent.sessionStartedAt && <span>Session started {new Date(agent.sessionStartedAt).toLocaleString()}</span>}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 function ChangesDialog({ agent, changes, onClose }: { agent: Agent; changes: Changes | null; onClose: () => void }) {
   return (
@@ -38,7 +75,15 @@ function ChangesDialog({ agent, changes, onClose }: { agent: Agent; changes: Cha
               </li>
             ))}
           </ul>
-          {changes?.diff ? <CodeBlock code={changes.diff.slice(0, 200_000)} language="diff" /> : <p className="text-sm text-muted-foreground">No changes yet.</p>}
+          {changes?.diff ? (
+            <div className="space-y-2">
+              {patchFiles(changes.diff).map((f) => (
+                <DiffView key={f.path} path={f.path} rows={f.rows} binary={f.binary} />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No changes yet.</p>
+          )}
         </ScrollArea>
       </DialogContent>
     </Dialog>
@@ -90,7 +135,23 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
   const [changes, setChanges] = useState<Changes | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [toTerminal, setToTerminal] = useState(false);
   const wt = agent.worktree;
+
+  const openInTerminal = async () => {
+    try {
+      const r = await window.gargantua.openInTerminal(agent.id);
+      if (r.ok) toast(`${agent.name} continues in your terminal`, { description: 'Send a message here to bring it back.' });
+      else
+        toast('No terminal found', {
+          description: `Run this in ${agent.cwd}: ${r.command}`,
+          duration: 30_000,
+          action: { label: 'Copy', onClick: () => void navigator.clipboard.writeText(r.command) },
+        });
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
 
   const merge = async () => {
     const r = await window.gargantua.merge(project.id, agent.id).catch((e) => ({ ok: false as const, reason: 'error' as const, message: errMsg(e) }));
@@ -108,6 +169,7 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
       <StatusDot status={agent.status} />
       <span className="truncate font-medium">{agent.name}</span>
       <span className="truncate text-xs text-muted-foreground">{statusLabel(agent.status)}</span>
+      <WorkTimer agent={agent} />
       {wt && (
         <span className="hidden items-center gap-1 truncate text-xs text-muted-foreground md:flex" title={wt.path}>
           <GitBranch className="size-3" /> {wt.missing ? 'copy missing' : wt.branch}
@@ -116,16 +178,42 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
       <div className="ml-auto flex items-center gap-0.5">
         {agent.status !== 'stopped' && agent.status !== 'error' && (
           // Ends the agent's process and every tool it started, not just the current turn.
-          <button
-            onClick={() => actions.stopAgent(agent.id)}
-            aria-label={`Stop ${agent.name}`}
-            title="Stop this agent now"
-            className="mr-1 flex h-6 items-center gap-1.5 rounded-full bg-destructive px-2.5 text-xs font-medium text-white transition-colors hover:bg-destructive/85 focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:outline-none motion-reduce:transition-none"
-          >
-            <span className="size-2 rounded-[2px] bg-current" aria-hidden /> Stop
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => actions.stopAgent(agent.id)}
+                aria-label={`Stop ${agent.name}`}
+                className="mr-1 flex h-6 items-center gap-1.5 rounded-full bg-destructive px-2.5 text-xs font-medium text-white transition-colors hover:bg-destructive/85 focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:outline-none motion-reduce:transition-none"
+              >
+                <span className="size-2 rounded-[2px] bg-current" aria-hidden /> Stop
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="end">Stop this agent now</TooltipContent>
+          </Tooltip>
         )}
         <SessionPicker agent={agent} />
+        {agent.provider === 'claude' && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => (agent.status === 'working' || agent.status === 'waiting' ? setToTerminal(true) : void openInTerminal())}
+                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                aria-label={`Continue ${agent.name} in a terminal`}
+              >
+                <SquareTerminal className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="end">Continue in terminal</TooltipContent>
+          </Tooltip>
+        )}
+        <ConfirmDialog
+          open={toTerminal}
+          title={`Stop ${agent.name}'s turn?`}
+          description="It is still working. Continuing in a terminal stops the current turn first; the conversation is kept."
+          action="Stop and open terminal"
+          onConfirm={() => void openInTerminal()}
+          onClose={() => setToTerminal(false)}
+        />
         {onMaximise && (
           <button onClick={onMaximise} className="rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={`Maximise ${agent.name}`}>
             <Maximize2 className="size-3.5" />
@@ -142,6 +230,23 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
               <DropdownMenuItem onSelect={() => actions.restartAgent(agent.id)}><RotateCcw /> Start</DropdownMenuItem>
             ) : (
               <DropdownMenuItem variant="destructive" onSelect={() => actions.stopAgent(agent.id)}><Square className="fill-current" /> Stop</DropdownMenuItem>
+            )}
+            {agent.provider === 'claude' && (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <ShieldCheck /> Permissions: {MODES.find((m) => m.id === agent.permissionMode)?.label.split(' (')[0]}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={agent.permissionMode}
+                    onValueChange={(v) => void window.gargantua.setPermissionMode(agent.id, v as PermissionMode).catch((e) => toast.error(errMsg(e)))}
+                  >
+                    {MODES.map((m) => (
+                      <DropdownMenuRadioItem key={m.id} value={m.id}>{m.label}</DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             )}
             {/* Skill filter and ponytail are Claude Agent SDK / Claude plugin features. */}
             {agent.provider === 'claude' && (

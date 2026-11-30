@@ -50,6 +50,10 @@ export type AgentRecord = {
   /** Wants a separate copy; created on first start. */
   wantsWorktree?: boolean;
   claudeSessionId?: string;
+  /** Working time of the current session (see shared/workTime.ts). */
+  workMs?: number;
+  turnStartedAt?: number;
+  sessionStartedAt?: number;
   /** Runs as .claude/agents/<claudeAgent>.md (imported from the project). */
   claudeAgent?: string;
   /** Folder the agent lives in when it is not the workspace root (e.g. Genesis/my-app). */
@@ -85,6 +89,10 @@ export type Settings = {
   /** Grid and column panes show their message box all the time, not only when focused. */
   paneInputs: boolean;
   providers: ProviderId[]; // the ones the user said they use
+  /** A short sound per event (finished, needs input, error) while the window is not focused. */
+  sound: boolean;
+  /** 0..1 */
+  soundVolume: number;
 };
 
 /** Answers of onboarding steps 3 and 4, sent as "extra" with the registration. */
@@ -112,6 +120,8 @@ export type StoreData = {
   /** Local day (YYYY-MM-DD) of the last accepted daily check-in. */
   lastHeartbeat?: string;
   seenFeatures: string[];
+  /** Notification bell, newest first, capped (shared/attention.ts). */
+  bell?: import('./attention').BellEntry[];
   /** Per-turn usage, newest last, capped. */
   usageLog: UsageEntry[];
   projects: ProjectRecord[];

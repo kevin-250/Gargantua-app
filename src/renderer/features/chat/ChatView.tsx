@@ -1,10 +1,11 @@
+import { EditDiffs } from '@/components/DiffView';
+import { toolEdits } from '@/lib/diff';
 import { Bot, Check, ChevronRight, ClipboardList, Copy, Loader2, MessageCircleQuestion, RotateCcw, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { CodeBlock } from '@/components/ai-elements/code-block';
 import {
   Confirmation,
   ConfirmationAccepted,
@@ -62,8 +63,11 @@ function ToolRow({ item }: { item: ToolItem }) {
   const [name, ...rest] = item.title.split(' ');
   // The row shows the first 80 characters; the full command only when it was cut off.
   const detail = typeof item.input.command === 'string' && item.input.command.length > 80 ? item.input.command : undefined;
+  // An edit being written opens by itself so the diff can be watched; it folds back when the step ends.
+  const live = item.state === 'running' && !!item.edits;
+  const [open, setOpen] = useState(false);
   return (
-    <Collapsible>
+    <Collapsible open={live || open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="group/row flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/60">
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="shrink-0 text-muted-foreground">{name}</span>
@@ -72,7 +76,7 @@ function ToolRow({ item }: { item: ToolItem }) {
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-2 py-1.5 pl-7 pr-2">
         {detail && <pre className="overflow-x-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs whitespace-pre-wrap">{detail}</pre>}
-        {item.diff && <CodeBlock code={item.diff} language="diff" />}
+        {item.edits && <EditDiffs edits={item.edits} failed={item.state === 'error'} live={live} />}
         {item.output && (
           <pre className={cn('max-h-60 overflow-auto rounded-md border px-2.5 py-1.5 font-mono text-xs whitespace-pre-wrap', item.state === 'error' && 'border-destructive/30 text-destructive')}>
             {item.output}
@@ -140,6 +144,8 @@ function PlanCard({ agentId, item }: { agentId: string; item: Extract<ChatItem, 
 function PermissionCard({ agentId, item }: { agentId: string; item: Extract<ChatItem, { kind: 'permission' }> }) {
   const { actions } = useApp();
   if (item.toolName === 'ExitPlanMode') return <PlanCard agentId={agentId} item={item} />;
+  // Show an edit as the diff being approved, not its raw input.
+  const edits = toolEdits(item.toolName, item.input);
   const approval = item.answer
     ? { id: item.id, approved: item.answer !== 'deny', reason: item.answer === 'always' ? 'Always allowed' : undefined }
     : { id: item.id };
@@ -154,7 +160,7 @@ function PermissionCard({ agentId, item }: { agentId: string; item: Extract<Chat
           <span className="flex items-center gap-2 font-medium">
             <ShieldCheck className="size-4 text-amber-500" /> {item.title}
           </span>
-          <code className="mt-1 block rounded-md bg-muted px-2 py-1 font-mono text-xs">{item.detail}</code>
+          {edits ? <div className="mt-2"><EditDiffs edits={edits} /></div> : <code className="mt-1 block rounded-md bg-muted px-2 py-1 font-mono text-xs">{item.detail}</code>}
         </ConfirmationRequest>
         <ConfirmationAccepted>
           Allowed{item.answer === 'always' ? ' (always)' : ''}: <code className="font-mono text-xs">{item.detail}</code>
@@ -343,7 +349,8 @@ export function ChatView({ agent, compact }: { agent: Agent; compact?: boolean }
             case 'user':
               return (
                 <Message key={item.id} from="user" className="group flex-col items-end">
-                  <MessageContent>{item.text}</MessageContent>
+                  <MessageContent>{item.text}{item.images ? <span className="block text-xs opacity-70">{item.images} image{item.images > 1 ? 's' : ''} attached</span> : null}</MessageContent>
+                  {item.queued && <span className="text-xs text-muted-foreground">Queued: starts when the current turn ends</span>}
                   <MessageBar item={item} onRetry={item.id === lastUserId && !busy ? () => actions.sendMessage(agent.id, item.text) : undefined} />
                 </Message>
               );

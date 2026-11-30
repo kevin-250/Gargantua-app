@@ -1,3 +1,4 @@
+import type { ImageInput } from '../shared/events';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import type { ProviderId as ProviderStatusId } from '../shared/events';
 import started from 'electron-squirrel-startup';
 import { API_VERSION, IPC, type ThemeMode } from '../shared/ipc';
 import { errText, log, logFile, pruneLogs } from './log';
-import type { AgentRecord, ProjectRecord, Settings, SetupConfig } from '../shared/model';
+import type { AgentRecord, PermissionMode, ProjectRecord, Settings, SetupConfig } from '../shared/model';
 import * as agents from './agents/manager';
 import { addCodexSkill, hasPonytail, listSkills, recommendedPlugins } from './skills';
 import { loadShellPath } from './platform';
@@ -113,7 +114,7 @@ handle(IPC.load, () => ({
   apiVersion: API_VERSION,
 }));
 
-const SETTING_KEYS: (keyof Settings)[] = ['userName', 'email', 'theme', 'defaultProvider', 'defaultModel', 'worktreesByDefault', 'permissionMode', 'notifications', 'paneInputs', 'providers'];
+const SETTING_KEYS: (keyof Settings)[] = ['userName', 'email', 'theme', 'defaultProvider', 'defaultModel', 'worktreesByDefault', 'permissionMode', 'notifications', 'paneInputs', 'providers', 'sound', 'soundVolume'];
 handle(IPC.saveSettings, async (patch) => {
   const p = (patch ?? {}) as Record<string, unknown>;
   const s = store().settings as Record<string, unknown>;
@@ -297,10 +298,19 @@ handle(IPC.writeSetup, (p, c) => {
 handle(IPC.approveSetup, (p) => approveSetup(knownProjectPath(p)));
 
 handle(IPC.start, (pid, aid) => agents.startAgent(str(pid), str(aid)));
-handle(IPC.send, (aid, text) => {
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const MAX_IMAGE_B64 = 7_000_000; // about 5 MB of image
+/** Pasted images from the renderer: at most 5, known types, base64 only. */
+const images = (v: unknown): ImageInput[] =>
+  (Array.isArray(v) ? v : [])
+    .filter((i): i is ImageInput => !!i && IMAGE_TYPES.includes(i.mediaType) && typeof i.data === 'string' && i.data.length <= MAX_IMAGE_B64 && /^[A-Za-z0-9+/=]+$/.test(i.data))
+    .slice(0, 5);
+handle(IPC.send, (aid, text, imgs) => {
   agents.setActiveAgent(str(aid));
-  return agents.sendToAgent(str(aid), str(text, 'message'));
+  const list = images(imgs);
+  return agents.sendToAgent(str(aid), list.length ? String(text ?? '') : str(text, 'message'), list);
 });
+handle(IPC.listFiles, (aid) => agents.listFiles(str(aid)));
 handle(IPC.permission, (aid, rid, allow, always, answers) => agents.respondPermission(str(aid), str(rid), allow === true, always === true, textMap(answers)));
 handle(IPC.stop, (aid) => agents.stopAgent(str(aid)));
 handle(IPC.retrySetup, (pid, aid) => agents.retrySetup(str(pid), str(aid)));
@@ -333,6 +343,11 @@ handle(IPC.installPlugin, (id) =>
 handle(IPC.addCodexSkill, (name) => addCodexSkill(str(name, 'skill name')));
 handle(IPC.interrupt, (aid) => agents.interruptAgent(str(aid)));
 handle(IPC.useSession, (aid, sid) => agents.useSession(str(aid), sid === null ? null : str(sid)));
+handle(IPC.bell, () => store().bell ?? []);
+handle(IPC.openInTerminal, (aid) => agents.openInTerminal(str(aid)));
+handle(IPC.setPermissionMode, (aid, mode) => agents.setPermissionMode(str(aid), str(mode) as PermissionMode));
+// Renderer marks entries read or clears them; keep only well-formed entries.
+handle(IPC.setBell, (list) => agents.setBell(Array.isArray(list) ? list.filter((x) => x && typeof x.id === 'string' && typeof x.agentId === 'string') : []));
 handle(IPC.stopAll, () => agents.stopAll());
 
 // Running agents: the latest list is the only thing killProcess may stop.
