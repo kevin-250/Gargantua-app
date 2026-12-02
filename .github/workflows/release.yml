@@ -45,10 +45,16 @@ jobs:
             sips -z $((s*2)) $((s*2)) assets/icon.png --out icon.iconset/icon_${s}x${s}@2x.png >/dev/null
           done
           iconutil -c icns icon.iconset -o assets/icon.icns
-      - name: Build for Apple Silicon and Intel Macs
+      # Free ad-hoc signature ("-"): Apple Silicon refuses to run an app with none or a broken one. It does not remove the
+      # "unidentified developer" check; the curl installer and the in-app updater avoid that (no quarantine flag).
+      - name: Build for Apple Silicon and Intel Macs (ad-hoc signed)
         run: |
-          npx electron-forge make --platform=darwin --arch=arm64
-          npx electron-forge make --platform=darwin --arch=x64
+          for arch in arm64 x64; do
+            npx electron-forge package --platform=darwin --arch=$arch
+            codesign --force --deep --sign - out/Gargantua-darwin-$arch/Gargantua.app
+            codesign --verify --deep out/Gargantua-darwin-$arch/Gargantua.app
+            npx electron-forge make --platform=darwin --arch=$arch --skip-package
+          done
       - uses: actions/upload-artifact@v5
         with: { name: macos, path: out/make/zip/darwin/**/*.zip, if-no-files-found: error }
 
@@ -80,6 +86,20 @@ jobs:
           META=(-n gargantua -v "$VER" --iteration 1 -a x86_64 --description "Manage CLI coding agents per project" --url https://github.com/kevin-250/Gargantua-app --license MIT -C pkg)
           fpm -s dir -t pacman "${META[@]}" -d gtk3 -d nss -d alsa-lib -d libxss -d libxtst -d xdg-utils -p "out/make/gargantua-$VER-1-x86_64.pkg.tar.zst" .
           fpm -s dir -t rpm "${META[@]}" -d gtk3 -d nss -d alsa-lib -d libXScrnSaver -d libXtst -d xdg-utils --rpm-os linux -p "out/make/gargantua-$VER-1.x86_64.rpm" .
+      # One file that runs on most distros and can replace itself on update (no admin password, unlike the packages above).
+      # No setuid sandbox inside an AppImage, so AppRun starts Electron with --no-sandbox, like other Electron AppImages.
+      - name: Build the AppImage
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          rm -rf AppDir && mkdir -p AppDir/usr/lib
+          cp -r out/Gargantua-linux-x64 AppDir/usr/lib/gargantua
+          cp assets/icon.png AppDir/gargantua.png
+          printf '[Desktop Entry]\nType=Application\nName=Argus\nComment=Manage CLI coding agents per project\nExec=gargantua %%U\nIcon=gargantua\nCategories=Development;\nTerminal=false\n' > AppDir/gargantua.desktop
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/lib/gargantua/gargantua" --no-sandbox "$@"\n' > AppDir/AppRun
+          chmod +x AppDir/AppRun
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool AppDir "out/make/Argus-$VER-x86_64.AppImage"
       - uses: actions/upload-artifact@v5
         with:
           name: linux
@@ -87,6 +107,7 @@ jobs:
             out/make/*.rpm
             out/make/deb/**/*.deb
             out/make/*.pkg.tar.zst
+            out/make/*.AppImage
           if-no-files-found: error
 
   # Installs each Linux package on the real distro and checks every library the app needs is there.
@@ -121,5 +142,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Gargantua ${GITHUB_REF_NAME#v}" --generate-notes \
-            $(find dist -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.rpm' -o -name '*.deb' -o -name '*.pkg.tar.zst' \))
+          FILES=$(find dist -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.rpm' -o -name '*.deb' -o -name '*.pkg.tar.zst' -o -name '*.AppImage' \))
+          # A release made by hand for this tag already exists: add (or replace) the files instead of failing.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber $FILES
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Argus ${GITHUB_REF_NAME#v}" --generate-notes $FILES
+          fi

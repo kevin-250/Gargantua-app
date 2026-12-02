@@ -180,7 +180,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">System follows Windows. You can change it later in Settings.</p>
+        <p className="text-xs text-muted-foreground">System follows your computer's setting. You can change it later in Settings.</p>
       </div>
     );
   else if (step === 2)

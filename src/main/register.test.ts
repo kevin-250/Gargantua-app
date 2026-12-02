@@ -60,3 +60,15 @@ test('isNewer compares release versions numerically', () => {
   assert.equal(isNewer('2', '1.99.99'), true);
   assert.equal(isNewer('', '1.0.0'), false);
 });
+
+test('update file per OS: exe, zip for this chip, AppImage only when running as one', async () => {
+  const { pickAsset } = await import('./register.ts');
+  const a = (name: string) => ({ name, browser_download_url: `https://x/${name}`, size: 1 });
+  const assets = ['Argus-Setup-1.3.0.exe', 'Argus-darwin-arm64-1.3.0.zip', 'Argus-darwin-x64-1.3.0.zip', 'Argus-1.3.0-x86_64.AppImage', 'argus_1.3.0_amd64.deb'].map(a);
+  assert.equal(pickAsset(assets, 'win32', 'x64', false)?.name, 'Argus-Setup-1.3.0.exe');
+  assert.equal(pickAsset(assets, 'darwin', 'arm64', false)?.name, 'Argus-darwin-arm64-1.3.0.zip');
+  assert.equal(pickAsset(assets, 'darwin', 'x64', false)?.name, 'Argus-darwin-x64-1.3.0.zip');
+  assert.equal(pickAsset(assets, 'linux', 'x64', true)?.name, 'Argus-1.3.0-x86_64.AppImage');
+  assert.equal(pickAsset(assets, 'linux', 'x64', false), null);
+  assert.equal(pickAsset([a('Argus-Setup-1.3.0.exe')], 'darwin', 'arm64', false), null);
+});

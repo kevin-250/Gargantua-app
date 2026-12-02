@@ -265,7 +265,7 @@ function ReportProblem({ email }: { email: string }) {
       />
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          Sent with the app version and Windows version{email ? `, and ${email} so we can reply` : ''}. No files or chats.
+          Sent with the app version and system version{email ? `, and ${email} so we can reply` : ''}. No files or chats.
         </p>
         <Button size="sm" disabled={sending || !message.trim()} onClick={() => void send()}>
           {sending ? <><Loader2 className="animate-spin" /> Sending…</> : <><Send /> Send</>}
@@ -307,7 +307,7 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
               <Row title="Email" hint="From your GitHub account. Used for updates and replies to your reports.">
                 <span className="w-56 truncate text-right text-sm">{s.email || '—'}</span>
               </Row>
-              <Row title="Theme" hint="Follows Windows unless you pick one.">
+              <Row title="Theme" hint="Follows your computer's setting unless you pick one.">
                 <ToggleGroup
                   type="single"
                   variant="outline"
