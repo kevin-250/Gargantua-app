@@ -183,3 +183,15 @@ function applyChat(chat: ChatItem[], e: AgentEvent): ChatItem[] {
   if (e.type !== 'message' && e.type !== 'message_delta' && e.type !== 'tool_call' && e.type !== 'tool_result' && e.type !== 'error') return chat;
   return applyEvent({ status: 'working', chat }, { ...e, sub: undefined }).chat;
 }
+
+/** Workspaces without an avatar get the first one no other workspace uses (none once all `count` are taken). */
+export function withAvatars<P extends { avatar?: number }>(ps: P[], count: number): P[] {
+  const used = new Set(ps.map((p) => p.avatar));
+  return ps.map((p) => {
+    if (p.avatar !== undefined) return p;
+    const n = Array.from({ length: count }, (_, i) => i).find((i) => !used.has(i));
+    if (n === undefined) return p;
+    used.add(n);
+    return { ...p, avatar: n };
+  });
+}

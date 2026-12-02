@@ -53,6 +53,8 @@ Name: "{autodesktop}\Argus"; Filename: "{app}\gargantua.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\gargantua.exe"; Description: "Launch Argus"; Flags: nowait postinstall skipifsilent
+; Auto-update runs the installer with /SILENT: reopen the app afterwards (the line above skips silent installs).
+Filename: "{app}\gargantua.exe"; Flags: nowait; Check: WizardSilent
 
 [Code]
 // Workspaces, settings and logs live in %APPDATA%\Gargantua. Kept unless the user says otherwise.

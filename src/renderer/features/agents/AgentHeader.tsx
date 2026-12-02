@@ -23,7 +23,7 @@ import type { Changes, PastSession, PermissionMode } from '../../../shared/model
 import { MODES } from '../shell/SettingsDialog';
 import type { Agent } from '../../model';
 import { errMsg, useApp, useProject } from '../../state';
-import { SkillIcon, StatusDot, statusLabel } from './bits';
+import { SkillIcon, StatusDot, statusLabel, useWorkTime } from './bits';
 import { SkillsDialog } from './SkillsDialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -31,16 +31,8 @@ import { formatDuration } from '../../../shared/workTime';
 
 /** Active working time of this session; computed from timestamps so a throttled window can't drift. */
 function WorkTimer({ agent }: { agent: Agent }) {
-  const [now, setNow] = useState(Date.now);
+  const { turn, total } = useWorkTime(agent);
   const start = agent.turnStartedAt;
-  useEffect(() => {
-    if (!start) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [start]);
-  const turn = start ? Math.max(0, now - start) : 0;
-  const total = (agent.workMs ?? 0) + turn;
   if (!total) return null;
   return (
     <Tooltip>

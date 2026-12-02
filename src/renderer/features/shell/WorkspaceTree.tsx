@@ -1,14 +1,16 @@
-import { useState, type ReactNode } from 'react';
-import { Bot, ChevronRight, FolderIcon, Loader2, MessagesSquare, MoreHorizontal } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Bot, ChevronRight, CircleCheck, FolderIcon, Loader2, MessagesSquare, MoreHorizontal } from 'lucide-react';
+import { formatDuration } from '../../../shared/workTime';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { Agent, Project } from '../../model';
 import { isSupervisor, runsOf, useApp } from '../../state';
-import { ProviderLogo, StatusDot } from '../agents/bits';
+import { ProviderLogo, StatusDot, useWorkTime } from '../agents/bits';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DotAvatar } from '@/components/dot-avatar';
 import { EditAgentDialog } from '../agents/EditAgentDialog';
 import { RenameDialog } from '../agents/RenameDialog';
 
@@ -67,7 +69,7 @@ function AgentLeaf({ agent, project }: { agent: Agent; project: Project }) {
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           <ProviderLogo provider={agent.provider} className="size-3" />
           <span className="text-[10px] text-muted-foreground">{agent.model}</span>
-          <StatusDot status={subRunning ? 'working' : agent.status} />
+          <AgentState agent={agent} busy={subRunning || agent.status === 'working' || agent.status === 'starting'} />
         </span>
       </Button>
       {note && <p className="truncate pr-2 pb-1 pl-8 text-[11px] leading-4 text-muted-foreground">{note.text}</p>}
@@ -116,6 +118,20 @@ function AgentLeaf({ agent, project }: { agent: Agent; project: Project }) {
   );
 }
 
+/** Spinner + working time while busy, a green check when done, the status dot otherwise. */
+function AgentState({ agent, busy }: { agent: Agent; busy: boolean }) {
+  const { total } = useWorkTime(agent);
+  if (busy)
+    return (
+      <>
+        <Loader2 className="size-3 animate-spin text-muted-foreground motion-reduce:animate-none" aria-label="Working" />
+        {total > 0 && <span className="text-[10px] tabular-nums text-muted-foreground">{formatDuration(total)}</span>}
+      </>
+    );
+  if (agent.status === 'done') return <CircleCheck className="size-3.5 text-emerald-500" aria-label="Done" />;
+  return <StatusDot status={agent.status} />;
+}
+
 /** Subagent runs this agent's session started (newest first), like the terminal's subagent list. */
 function AgentRuns({ agent, project }: { agent: Agent; project: Project }) {
   const { openRun, actions } = useApp();
@@ -159,11 +175,14 @@ function FolderNode({
   actions?: ReactNode;
   defaultOpen?: boolean;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  // Selecting a workspace (from anywhere) opens it; others keep whatever the user left them at.
+  useEffect(() => { if (defaultOpen) setOpen(true); }, [defaultOpen]);
   return (
-    <Collapsible defaultOpen={defaultOpen} className="group/collapsible">
+    <Collapsible open={open} onOpenChange={setOpen} className="group/collapsible">
       <div className="group/row relative">
         <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="sm" className="w-full justify-start gap-1.5 pr-7" title={node.path} onClick={onOpen}>
+          <Button variant="ghost" size="sm" className={cn('w-full justify-start gap-1.5', actions ? 'pr-14' : 'pr-7')} title={node.path} onClick={onOpen}>
             <ChevronRight className="transition-transform duration-150 ease-smooth group-data-[state=open]/collapsible:rotate-90 motion-reduce:transition-none" />
             {icon ?? <FolderIcon className="text-muted-foreground" />}
             <span className="truncate">{node.name}</span>
@@ -193,12 +212,11 @@ export function WorkspaceTree({ menu }: { menu: (p: Project) => ReactNode }) {
     <div className="flex flex-col">
       {projects.map((p) => (
         <FolderNode
-          // re-mount on selection so the selected workspace opens
-          key={`${p.id}-${p.id === current?.id}`}
+          key={p.id}
           node={buildTree(p)}
           project={p}
+          icon={p.avatar === undefined ? undefined : <DotAvatar index={p.avatar} className="size-5" />}
           defaultOpen={p.id === current?.id}
-          icon={<ProviderLogo provider={p.provider} className="size-3.5" />}
           onOpen={() => actions.selectProject(p.id)}
           actions={menu(p)}
         />

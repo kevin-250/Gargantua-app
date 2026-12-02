@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC, type GargantuaApi } from '../shared/ipc';
 
 const invoke = (ch: string, ...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
-const PUSH = { event: IPC.event, agentPatch: IPC.agentPatch, usage: IPC.usage, focusAgent: IPC.focusAgent, attention: IPC.attention, providerInstall: IPC.providerInstall } as const;
+const PUSH = { event: IPC.event, agentPatch: IPC.agentPatch, usage: IPC.usage, limits: IPC.limits, focusAgent: IPC.focusAgent, attention: IPC.attention, providerInstall: IPC.providerInstall } as const;
 
 const api: GargantuaApi = {
   platform: process.platform,
@@ -14,9 +14,13 @@ const api: GargantuaApi = {
   installProvider: (id) => invoke(IPC.installProvider, id),
   finishOnboarding: (r) => invoke(IPC.finishOnboarding, r),
   resetOnboarding: () => invoke(IPC.resetOnboarding),
+  githubStart: () => invoke(IPC.githubStart),
+  githubWait: () => invoke(IPC.githubWait),
   openDataFolder: () => invoke(IPC.openDataFolder),
+  reportProblem: (r) => invoke(IPC.reportProblem, r),
   improveAgent: (d) => invoke(IPC.improveAgent, d),
   stopAll: () => invoke(IPC.stopAll),
+  refreshLimits: () => invoke(IPC.refreshLimits),
   processes: () => invoke(IPC.processes),
   killProcess: (pid) => invoke(IPC.killProcess, pid),
   trashAgentFile: (agentId) => invoke(IPC.trashAgentFile, agentId),

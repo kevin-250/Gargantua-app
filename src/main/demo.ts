@@ -22,6 +22,13 @@ const agent = (id: string, name: string, role: string, envId?: string): AgentRec
 export async function seedDemo() {
   const dir = path.join(app.getPath('userData'), 'Demo shop');
   await fs.mkdir(dir, { recursive: true });
+  // A tiny real site so the workspace has files to browse and agents have something to work on.
+  const site: Record<string, string> = {
+    'index.html': '<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>Demo shop</title><link rel="stylesheet" href="style.css"></head>\n<body>\n  <h1>Demo shop</h1>\n  <button id="add">Add to cart</button>\n  <p>Cart: <span id="count">0</span></p>\n  <script src="app.js"></script>\n</body>\n</html>\n',
+    'style.css': 'body { font-family: system-ui, sans-serif; margin: 2rem; }\nbutton { padding: .5rem 1rem; }\n',
+    'app.js': "let count = 0;\ndocument.getElementById('add').addEventListener('click', () => {\n  document.getElementById('count').textContent = ++count;\n});\n",
+  };
+  for (const [name, text] of Object.entries(site)) await fs.writeFile(path.join(dir, name), text);
   const agents = [
     agent('d-api', 'api', 'Backend routes'),
     agent('d-web', 'web', 'Frontend'),
@@ -84,6 +91,13 @@ export function playDemo(win: BrowserWindow) {
   ev('d-docs', 'error', { message: "Claude can't reach its API: HTTP 529 (overloaded)." });
   ev('d-docs', 'status', { status: 'error' });
   attention('d-docs', 'docs', 'error', "Claude can't reach its API: HTTP 529 (overloaded).");
+
+  // Plan usage for the status bar.
+  const h = 3_600_000;
+  send(IPC.limits, {
+    claude: { windows: [{ used: 42, resetsAt: Date.now() + 2.8 * h }, { used: 59, resetsAt: Date.now() + 102 * h }] },
+    codex: { windows: [{ used: 48, resetsAt: Date.now() + 3.2 * h }, { used: 63, resetsAt: Date.now() + 33 * h }] },
+  });
 
   ev('d-db', 'status', { status: 'starting' });
   ev('d-deploy', 'status', { status: 'stopped' });

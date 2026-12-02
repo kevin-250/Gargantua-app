@@ -1,4 +1,4 @@
-import { SkillPills } from './SkillPills';
+import { SkillsMenu } from './SkillPills';
 import { useState } from 'react';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { cn } from '@/lib/utils';
@@ -82,7 +82,6 @@ function AgentBody({ agent, compact, hideInput }: { agent: Agent; compact?: bool
   const onlyRuns = runs.length > 0 && !agent.chat.length && !agent.claudeSessionId;
   const prompt = hideInput ? null : (
     <div className={compact ? 'shrink-0 p-2' : 'mx-auto w-full max-w-3xl shrink-0 px-6 pb-5'}>
-      {agent.provider === 'claude' && <SkillPills agent={agent} />}
       <PromptBox
         compact={compact}
         busy={isBusy(agent)}
@@ -92,6 +91,7 @@ function AgentBody({ agent, compact, hideInput }: { agent: Agent; compact?: bool
           void actions.sendMessage(agent.id, t, images);
         }}
         images={agent.provider === 'claude'}
+        tools={agent.provider === 'claude' && <SkillsMenu agent={agent} />}
         listFiles={() => window.gargantua.listFiles(agent.id)}
         placeholder={onlyRuns ? `Start ${agent.name} on its own…` : `Message ${agent.name}…`}
       />

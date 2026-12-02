@@ -1,4 +1,4 @@
-import type { ProviderId } from './events';
+import type { Payloads, ProviderId } from './events';
 
 export type GroupColor = 'orange' | 'blue' | 'green' | 'purple' | 'pink' | 'red' | 'yellow' | 'grey';
 export type ViewMode = 'tabs' | 'columns' | 'grid' | 'focus';
@@ -64,6 +64,8 @@ export type AgentRecord = {
 export type ProjectRecord = {
   id: string;
   name: string;
+  /** Index into the renderer's AVATARS (0–11); each workspace has its own. */
+  avatar?: number;
   path: string;
   /** Ponytail level new agents in this workspace start with. */
   ponytail?: PonytailLevel;
@@ -73,7 +75,12 @@ export type ProjectRecord = {
   agents: AgentRecord[];
   tabs: string[];
   view: ViewMode;
+  /** The workspace's todo list. */
+  tasks?: Task[];
 };
+
+/** A todo in a workspace. agentId = the agent it was sent to (the supervisor when it should pick); none = not sent yet. */
+export type Task = { id: string; text: string; createdAt: number; agentId?: string; done?: boolean };
 
 export type UsageDay = { tokens: number; costUsd: number };
 
@@ -97,6 +104,8 @@ export type Settings = {
 
 /** Answers of onboarding steps 3 and 4, sent as "extra" with the registration. */
 export type OnboardingExtra = { providers: ProviderId[]; firstWorkspace: boolean };
+/** From "Continue with GitHub": public profile facts only, never the token. */
+export type GithubProfile = { login: string; id?: number; name?: string; avatarUrl?: string; company?: string; blog?: string; location?: string; followers?: number; publicRepos?: number; createdAt?: string };
 export type OnboardingRecord = {
   done: boolean;
   completedVersion?: string;
@@ -105,6 +114,8 @@ export type OnboardingRecord = {
   /** Old records: marked done for existing users without showing onboarding. They now see it once. */
   migrated?: boolean;
   extra?: OnboardingExtra;
+  /** Set when the user signed in with GitHub and kept that email. */
+  github?: GithubProfile;
   /** When the server accepted the registration; missing = send again on next launch. */
   registeredAt?: number;
 };
@@ -113,6 +124,8 @@ export type UsageEntry = { ts: number; projectId: string; agentId: string; agent
 
 export type StoreData = {
   v: 1;
+  /** Latest plan usage windows per provider. */
+  limits: Partial<Record<ProviderId, Payloads['limits']>>;
   settings: Settings;
   onboarding?: OnboardingRecord;
   /** Random id made once per install, sent with the registration. */

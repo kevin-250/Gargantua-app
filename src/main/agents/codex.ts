@@ -159,6 +159,12 @@ export const codexAdapter: AgentAdapter = {
         const l = p.tokenUsage?.last;
         if (l) turnTokens += (l.inputTokens ?? 0) - (l.cachedInputTokens ?? 0) + (l.outputTokens ?? 0);
       });
+      // Plan usage: primary is the short window, secondary the weekly one; usedPercent 0–100, resetsAt in seconds.
+      rpc.on('account/rateLimits/updated', (p) => {
+        const r = p.rateLimits ?? {};
+        const windows = [r.primary, r.secondary].flatMap((x) => (x?.usedPercent == null ? [] : [{ used: Math.round(x.usedPercent), resetsAt: x.resetsAt && x.resetsAt * 1000 }]));
+        if (windows.length) emit('limits', { windows });
+      });
       rpc.on('error', (p) => {
         if (p.willRetry) return;
         emit('error', { message: p.error?.message ?? 'Codex reported an error.' });

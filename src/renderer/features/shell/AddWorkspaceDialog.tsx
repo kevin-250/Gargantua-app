@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { WizardSteps } from '@/components/wizard-steps';
+import { AVATARS, DotAvatar } from '@/components/dot-avatar';
+import { cn } from '@/lib/utils';
 import { PonytailSelect, useHasPonytail } from '@/components/PonytailSelect';
 import type { PonytailLevel, ProjectScan } from '../../../shared/model';
 import { errMsg, useApp } from '../../state';
@@ -21,6 +23,8 @@ export function AddWorkspaceDialog() {
   const [added, setAdded] = useState(0);
   const hasPonytail = useHasPonytail();
   const [ponytail, setPonytail] = useState<PonytailLevel>('full');
+  const [avatar, setAvatar] = useState<number>();
+  const holder = (n: number) => projects.find((p) => p.avatar === n)?.name;
 
   useEffect(() => {
     if (!addOpen) return;
@@ -28,6 +32,7 @@ export function AddWorkspaceDialog() {
     setPath(null);
     setScan(null);
     setPonytail('full');
+    setAvatar(AVATARS.findIndex((_, n) => !holder(n)));
   }, [addOpen]);
 
   const roles = scan?.homes.flatMap((h) => h.roles.map((r) => ({ ...r, where: h.rel }))) ?? [];
@@ -42,7 +47,7 @@ export function AddWorkspaceDialog() {
         setStep(1);
       } else {
         const before = projects.find((p) => p.path.toLowerCase() === path.toLowerCase())?.agents.length ?? 0;
-        const id = await actions.addProject(path);
+        const id = await actions.addProject(path, avatar);
         if (hasPonytail) actions.setWorkspacePonytail(id, ponytail);
         setAdded(Math.max(0, (actions.agentCount(id) ?? 0) - before));
         setStep(2);
@@ -64,11 +69,42 @@ export function AddWorkspaceDialog() {
         <WizardSteps steps={STEPS} current={step} />
 
         {step === 0 && (
+          <div className="space-y-4">
           <div className="flex items-center gap-3">
             <Button variant="outline" onClick={async () => setPath((await window.gargantua.pickFolder()) ?? path)}>
               <FolderOpen /> Choose folder…
             </Button>
             <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={path ?? undefined}>{path ?? 'No folder chosen'}</span>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Pick an avatar</legend>
+            <p className="text-xs text-muted-foreground">It marks this workspace in the sidebar. Each workspace gets its own.</p>
+            <div role="radiogroup" aria-label="Workspace avatar" className="grid grid-cols-6 gap-1.5">
+              {AVATARS.map((a, n) => {
+                const by = holder(n);
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={avatar === n}
+                    disabled={!!by}
+                    aria-label={by ? `${a.name}, used by ${by}` : a.name}
+                    title={by ? `Used by ${by}` : a.name}
+                    onClick={() => setAvatar(n)}
+                    className={cn(
+                      'flex min-w-0 flex-col items-center gap-1 rounded-lg border p-2 outline-none transition-[background-color,border-color] duration-150 ease-smooth focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+                      avatar === n ? 'border-foreground bg-secondary' : 'border-transparent hover:bg-secondary/60',
+                      by && 'cursor-not-allowed hover:bg-transparent',
+                    )}
+                  >
+                    <DotAvatar index={n} className={cn('size-12', by && 'opacity-25 grayscale')} />
+                    <span className={cn('w-full truncate text-center text-[11px]', by ? 'text-foreground' : 'text-muted-foreground')}>{by ?? a.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
           </div>
         )}
 

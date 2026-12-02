@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import type { ImageInput, ProviderId } from '../shared/events';
-import type { AgentRecord, PonytailLevel, GroupColor, OnboardingExtra, ProjectRecord, ProviderStatus, Settings, UsageDay, ViewMode } from '../shared/model';
-import { applyEvent, emptyRuntime, type Agent, type AgentRuntime, type Project } from './model';
+import type { AgentRecord, PonytailLevel, GroupColor, OnboardingExtra, ProjectRecord, ProviderStatus, Settings, StoreData, UsageDay, ViewMode } from '../shared/model';
+import { applyEvent, emptyRuntime, withAvatars, type Agent, type AgentRuntime, type Project } from './model';
 import { API_VERSION, type ThemeMode } from '../shared/ipc';
 import { playAttentionSound } from './lib/sounds';
 import { BELL_CAP, outranks, type AttentionKind, type BellEntry } from '../shared/attention';
+import { AVATARS } from './components/dot-avatar';
 
-export type SettingsTab = 'general' | 'defaults' | 'usage' | 'providers' | 'skills' | 'shortcuts' | 'about';
+export type SettingsTab = 'general' | 'defaults' | 'usage' | 'providers' | 'skills' | 'shortcuts' | 'report' | 'about';
 
 let idSeq = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(++idSeq).toString(36)}`;
@@ -62,6 +63,7 @@ function useAppState() {
   const [addOpen, setAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [usage, setUsage] = useState<UsageDay>({ tokens: 0, costUsd: 0 });
+  const [limits, setLimits] = useState<StoreData['limits']>({});
   /** Agents that want the user (glow), until that agent is focused. */
   const [attention, setAttention] = useState<Record<string, AttentionKind>>({});
   const [bell, setBellState] = useState<BellEntry[]>([]);
@@ -74,6 +76,8 @@ function useAppState() {
   const [installs, setInstalls] = useState<Record<string, { state: 'running' | 'done' | 'failed'; log: string[] }>>({});
   /** Usage dashboard scope: a workspace id, "*" for all workspaces, null when closed. */
   const [stats, setStats] = useState<string | null>(null);
+  /** Tasks card scope: a workspace id, "*" for all workspaces, null when closed. */
+  const [tasks, setTasksOpen] = useState<string | null>(null);
   /** A subagent run shown in place of its agent's chat (like switching to it in the terminal). */
   /**
    * A subagent run on screen. ownerId = the agent whose session ran it; viewerId = the tab showing it
@@ -89,11 +93,12 @@ function useAppState() {
     api()
       .load()
       .then((d) => {
-        const withSup = d.projects.map(withoutUnusedAutoSupervisor);
+        const withSup = withAvatars(d.projects.map(withoutUnusedAutoSupervisor), AVATARS.length);
         setRecords(withSup);
-        // Workspaces from before supervisors existed: save the added supervisor now so main knows it.
+        // Workspaces from before supervisors/avatars existed: save what was added now so main knows it.
         if (withSup.some((p, i) => p !== d.projects[i])) void api().saveProjects(withSup);
         setUsage(d.usageToday);
+        setLimits(d.limits ?? {});
         setSettingsData(d.settings);
         setShowOnboarding(d.showOnboarding);
         setVersion(d.version);
@@ -123,6 +128,7 @@ function useAppState() {
         setRecords((ps) => ps.map((p) => ({ ...p, agents: p.agents.map((a) => (a.id === agentId ? { ...a, ...patch } : a)) }))),
       ),
       api().on('usage', setUsage),
+      api().on('limits', setLimits),
       api().on('attention', (e) => {
         setAttention((m) => (outranks(e.kind, m[e.agentId]) ? { ...m, [e.agentId]: e.kind } : m));
         setBellState((b) => [e, ...b].slice(0, BELL_CAP));
@@ -260,14 +266,16 @@ function useAppState() {
       });
     },
     setView: (view: ViewMode) => updateCurrent((p) => ({ ...p, view })),
-    async addProject(path: string) {
+    async addProject(path: string, avatar?: number) {
       const existing = latest.current.find((p) => p.path.toLowerCase() === path.toLowerCase());
       if (existing) {
         actions.selectProject(existing.id);
         return existing.id;
       }
       const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-      const p: ProjectRecord = { id: newId('p'), name, path, provider: settingsData?.defaultProvider ?? 'claude', environments: [], agents: [], tabs: [], view: 'tabs' };
+      // No pick (e.g. onboarding): the first avatar no other workspace has; none once all are taken.
+      avatar ??= AVATARS.findIndex((_, n) => !latest.current.some((x) => x.avatar === n));
+      const p: ProjectRecord = { id: newId('p'), name, path, avatar: avatar < 0 ? undefined : avatar, provider: settingsData?.defaultProvider ?? 'claude', environments: [], agents: [], tabs: [], view: 'tabs' };
       uiLog('info', 'add workspace', { path });
       await saveNow([...latest.current, p]);
       setProjectId(p.id);
@@ -475,6 +483,23 @@ function useAppState() {
       setShowOnboarding(true);
     },
     setStats,
+    setTasksOpen,
+    /** Adds a task; with an agent it is sent right away. */
+    addTask(pid: string, text: string, agentId?: string) {
+      const task = { id: newId('t'), text, createdAt: Date.now() };
+      updateProject(pid, (p) => ({ ...p, tasks: [...(p.tasks ?? []), task] }));
+      if (agentId) actions.sendTask(pid, task.id, agentId, text);
+    },
+    /** Sends a task to an agent as a message; the supervisor is asked to pick the right agent. */
+    sendTask(pid: string, taskId: string, agentId: string, text: string) {
+      const agent = records.find((p) => p.id === pid)?.agents.find((a) => a.id === agentId);
+      if (!agent) return;
+      updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.map((t) => (t.id === taskId ? { ...t, agentId } : t)) }));
+      void actions.sendMessage(agentId, isSupervisor(agent) ? `New task. Give it to the agent best suited for it:\n\n${text}` : text);
+    },
+    toggleTask: (pid: string, taskId: string) =>
+      updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)) })),
+    deleteTask: (pid: string, taskId: string) => updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.filter((t) => t.id !== taskId) })),
     /** Opens a run in the tab of the agent it belongs to (same name), else in the tab of the agent that ran it. */
     openRun(ownerId: string, runId: string) {
       const run = project?.agents.find((a) => a.id === ownerId)?.runs?.[runId];
@@ -522,7 +547,7 @@ function useAppState() {
   useEffect(() => api().on('focusAgent', (id) => openRef.current(id)), []);
 
   const userName = settingsData?.userName ?? '';
-  return { attention, bell, loaded, projects, project, activeAgentId, settings, createOpen, addOpen, paletteOpen, usage, providers, userName, settingsData, showOnboarding, version, installs, stats, openRun, runsListFor, actions };
+  return { attention, bell, loaded, projects, project, activeAgentId, settings, createOpen, addOpen, paletteOpen, usage, limits, providers, userName, settingsData, showOnboarding, version, installs, stats, tasks, openRun, runsListFor, actions };
 }
 
 type AppState = ReturnType<typeof useAppState>;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, Download, ExternalLink, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronRight, Download, ExternalLink, FolderOpen, Loader2, RefreshCw, Send } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from '@/components/animate-ui/components/radix/tabs';
 import { Button } from '@/components/ui/button';
 import { cn, MOD } from '@/lib/utils';
@@ -220,14 +221,62 @@ function InstalledSkills() {
   );
 }
 
+const REPORT_TYPES = [
+  { id: 'bug', label: 'Something is broken' },
+  { id: 'idea', label: 'An idea' },
+  { id: 'question', label: 'A question' },
+  { id: 'other', label: 'Other' },
+] as const;
+
+/** Sends a problem report, idea or question to the developer. */
+function ReportProblem({ email }: { email: string }) {
+  const [type, setType] = useState<(typeof REPORT_TYPES)[number]['id']>('bug');
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    setSending(true);
+    try {
+      await window.gargantua.reportProblem({ type, message: message.trim() });
+      setMessage(''); // cleared only once it is sent, so a failed send keeps the text
+      toast.success('Thanks! Your report was sent.');
+    } catch (e) {
+      toast.error(`Could not send: ${errMsg(e)}`);
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <section className="space-y-3 py-3">
+      <Row title="What is it about?">
+        <Select value={type} onValueChange={(v) => setType(v as typeof type)}>
+          <SelectTrigger className="w-48" aria-label="Report type"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {REPORT_TYPES.map((t) => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </Row>
+      <Textarea
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+        maxLength={2000}
+        rows={8}
+        placeholder="What happened, and what did you expect? Steps to reproduce help a lot."
+        aria-label="Report message"
+      />
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Sent with the app version and Windows version{email ? `, and ${email} so we can reply` : ''}. No files or chats.
+        </p>
+        <Button size="sm" disabled={sending || !message.trim()} onClick={() => void send()}>
+          {sending ? <><Loader2 className="animate-spin" /> Sending…</> : <><Send /> Send</>}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: ThemeMode) => void }) {
   const { settings, settingsData: s, providers, usage, version, actions } = useApp();
-  const [name, setName] = useState(s?.userName ?? '');
-  const [email, setEmail] = useState(s?.email ?? '');
-  useEffect(() => {
-    setName(s?.userName ?? '');
-    setEmail(s?.email ?? '');
-  }, [s?.userName, s?.email, settings]);
   if (!s) return null;
   const usable = providers.filter((p) => p.installed && p.supported);
   const models = providers.find((p) => p.id === s.defaultProvider)?.models ?? ['default'];
@@ -246,15 +295,17 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
             <TabsTrigger value="skills">Skills</TabsTrigger>
             <TabsTrigger value="usage">Usage</TabsTrigger>
             <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
+            <TabsTrigger value="report">Report a problem</TabsTrigger>
             <TabsTrigger value="about">About</TabsTrigger>
           </TabsList>
           <TabsContents className="min-h-0 flex-1 overflow-y-auto pr-1">
             <TabsContent value="general">
-              <Row title="Your name" hint="Shown in the sidebar.">
-                <Input className="w-56" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => actions.saveSettings({ userName: name.trim() })} />
+              {/* Both come from the GitHub sign-in in onboarding, so they are shown, not edited. */}
+              <Row title="Your name" hint="From your GitHub account. Shown in the sidebar.">
+                <span className="w-56 truncate text-right text-sm">{s.userName || '—'}</span>
               </Row>
-              <Row title="Email" hint="Optional. Stays on this PC.">
-                <Input className="w-56" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => actions.saveSettings({ email: email.trim() })} />
+              <Row title="Email" hint="From your GitHub account. Used for updates and replies to your reports.">
+                <span className="w-56 truncate text-right text-sm">{s.email || '—'}</span>
               </Row>
               <Row title="Theme" hint="Follows Windows unless you pick one.">
                 <ToggleGroup
@@ -360,6 +411,10 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
               {SHORTCUTS.map(([k, d]) => (
                 <Row key={k} title={d}><kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">{k}</kbd></Row>
               ))}
+            </TabsContent>
+
+            <TabsContent value="report">
+              <ReportProblem email={s.email} />
             </TabsContent>
 
             <TabsContent value="about">

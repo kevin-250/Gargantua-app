@@ -21,6 +21,7 @@ import {
   X,
   Square,
   Power,
+  ListTodo,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -72,6 +73,7 @@ function WorkspaceMenu({ project }: { project: Project }) {
   const { actions, providers } = useApp();
   const [scan, setScan] = useState<ProjectScan | null>(null);
   const [removing, setRemoving] = useState(false);
+  const openTasks = (project.tasks ?? []).filter((t) => !t.done).length;
   const resume = async (sessionId: string, title: string) => {
     actions.selectProject(project.id);
     await actions.addAgents([
@@ -92,6 +94,16 @@ function WorkspaceMenu({ project }: { project: Project }) {
       onConfirm={() => actions.removeProject(project.id)}
       onClose={() => setRemoving(false)}
     />
+    {/* This workspace's tasks, always visible. */}
+    <button
+      onClick={() => actions.setTasksOpen(project.id)}
+      aria-label={`${project.name} tasks`}
+      title="Tasks"
+      className="absolute top-1/2 right-6 flex -translate-y-1/2 items-center gap-0.5 rounded p-0.5 text-muted-foreground hover:bg-sidebar-accent"
+    >
+      {openTasks > 0 && <span className="text-[10px] tabular-nums">{openTasks}</span>}
+      <ListTodo className="size-3.5" />
+    </button>
     <DropdownMenu onOpenChange={(o) => o && window.gargantua.scanProject(project.path).then(setScan).catch(() => setScan(null))}>
       <DropdownMenuTrigger asChild>
         <button
@@ -158,23 +170,17 @@ function WorkspaceMenu({ project }: { project: Project }) {
 }
 
 function AccountMenu({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: ThemeMode) => void }) {
-  const { actions, usage, userName, projects } = useApp();
+  const { actions, projects } = useApp();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const working = projects.flatMap((p) => p.agents).filter((a) => a.status !== 'stopped' && a.status !== 'error').length;
-  const name = userName || 'You';
   return (
     <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-medium text-background">
-            {name[0].toUpperCase()}
-          </span>
-          <span className="grid min-w-0 text-left leading-tight">
-            <span className="truncate text-sm font-medium">{name}</span>
-            <span className="truncate text-xs text-muted-foreground">{usage.tokens < 1000 ? usage.tokens : `${Math.round(usage.tokens / 1000)}k`} tokens today</span>
-          </span>
+        {/* Tokens moved to the status bar; this is just the menu now. */}
+        <SidebarMenuButton tooltip="Settings" className="data-[state=open]:bg-sidebar-accent">
+          <Settings /> Settings
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
@@ -246,6 +252,7 @@ export function AppSidebar({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
   const { projects, project: current, actions } = useApp();
 
   const addWorkspace = () => actions.setAddOpen(true);
+  const openTasks = projects.flatMap((p) => p.tasks ?? []).filter((t) => !t.done).length;
   // Running here: working, waiting, or done with its turn but still running a background subagent.
   const running = projects
     .flatMap((p) => p.agents)
@@ -275,6 +282,12 @@ export function AppSidebar({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
             <SidebarMenuItem>
               <SidebarMenuButton tooltip="Add workspace" onClick={addWorkspace}>
                 <FolderPlus /> Add workspace
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip="Tasks" onClick={() => actions.setTasksOpen('*')}>
+                <ListTodo /> Tasks
+                {openTasks > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{openTasks}</span>}
               </SidebarMenuButton>
             </SidebarMenuItem>
             {running > 0 && (

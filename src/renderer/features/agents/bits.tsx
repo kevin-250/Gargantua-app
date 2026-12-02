@@ -1,5 +1,20 @@
+import { useEffect, useState } from 'react';
 import { BookOpen, FilePen, Puzzle, Search, SquareTerminal, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+/** This turn's and the session's working time, ticking each second during a turn; from timestamps so a throttled window can't drift. */
+export function useWorkTime(agent: Pick<Agent, 'turnStartedAt' | 'workMs'>) {
+  const [now, setNow] = useState(Date.now);
+  const start = agent.turnStartedAt;
+  useEffect(() => {
+    if (!start) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [start]);
+  const turn = start ? Math.max(0, now - start) : 0;
+  return { turn, total: (agent.workMs ?? 0) + turn };
+}
 import type { AgentStatus } from '../../../shared/events';
 import type { Agent, GroupColor, ToolKind } from '../../model';
 

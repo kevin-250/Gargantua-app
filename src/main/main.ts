@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { ProviderId as ProviderStatusId } from '../shared/events';
 import started from 'electron-squirrel-startup';
-import { API_VERSION, IPC, type ThemeMode } from '../shared/ipc';
+import { API_VERSION, GITHUB_CLIENT_ID, IPC, type ThemeMode } from '../shared/ipc';
 import { errText, log, logFile, pruneLogs } from './log';
 import type { AgentRecord, PermissionMode, ProjectRecord, Settings, SetupConfig } from '../shared/model';
 import * as agents from './agents/manager';
@@ -20,6 +20,8 @@ import { classify, listProcesses, taskkill, type ProcRow } from './processes';
 import { EMAIL, heartbeatDue, heartbeatPayload, postJson, registerPayload, registerPending } from './register';
 import os from 'node:os';
 import { prepareAndExit, startIndexer } from './indexer';
+import { startUpdater } from './updater';
+import { githubStart, githubWait, type GithubProfile } from './github';
 
 // Installer step (Inno [Run] --prepare): build the folder index and PC specs, open no window, exit.
 const PREPARE = process.argv.includes('--prepare');
@@ -109,6 +111,7 @@ ipcMain.handle(IPC.pickFolder, async (e) => {
 handle(IPC.load, () => ({
   projects: store().projects,
   usageToday: store().usage[today()] ?? { tokens: 0, costUsd: 0 },
+  limits: store().limits,
   settings: store().settings,
   showOnboarding,
   version: app.getVersion(),
@@ -192,11 +195,45 @@ handle(IPC.finishOnboarding, async (r) => {
     completedAt: Date.now(),
     completedVersion: app.getVersion(),
     extra: { providers: strArr(a.extra?.providers).filter((p) => PROVIDER_IDS.includes(p)) as ProviderStatusId[], firstWorkspace: a.extra?.firstWorkspace === true },
+    // Only when they kept the GitHub email: a typed-over email is not that GitHub account.
+    github: lastGithub?.email === email ? lastGithub.profile : undefined,
   };
   showOnboarding = false;
   await saveStore();
   void registerIfPending();
   void heartbeatIfDue();
+});
+
+const REPORT_TYPES = ['bug', 'idea', 'question', 'other'];
+handle(IPC.reportProblem, async (r) => {
+  const a = (r ?? {}) as { type?: unknown; message?: unknown };
+  const message = str(a.message, 'message').trim().slice(0, 2000);
+  if (!message) throw new Error('Invalid message');
+  const s = store().settings;
+  await postJson(`${API}/report`, {
+    app: 'gargantua',
+    installId: store().installId,
+    version: app.getVersion(),
+    os: osName(),
+    type: REPORT_TYPES.includes(a.type as string) ? a.type : 'other',
+    message,
+    email: EMAIL.test(s.email) ? s.email : undefined,
+    name: s.userName || undefined,
+  });
+});
+
+handle(IPC.githubStart, async () => {
+  const { userCode, url } = await githubStart(GITHUB_CLIENT_ID);
+  // The URL comes from GitHub's answer: only ever open github.com.
+  await shell.openExternal(url.startsWith('https://github.com/') ? url : 'https://github.com/login/device');
+  return { userCode };
+});
+// The profile stays in main; the window only gets the name and email to fill in.
+let lastGithub: { email: string; profile: GithubProfile } | undefined;
+handle(IPC.githubWait, async () => {
+  const u = await githubWait();
+  lastGithub = { email: u.email.toLowerCase(), profile: u.profile };
+  return { name: u.name, email: u.email };
 });
 
 handle(IPC.resetOnboarding, async () => {
@@ -350,6 +387,7 @@ handle(IPC.setPermissionMode, (aid, mode) => agents.setPermissionMode(str(aid), 
 // Renderer marks entries read or clears them; keep only well-formed entries.
 handle(IPC.setBell, (list) => agents.setBell(Array.isArray(list) ? list.filter((x) => x && typeof x.id === 'string' && typeof x.agentId === 'string') : []));
 handle(IPC.stopAll, () => agents.stopAll());
+handle(IPC.refreshLimits, () => agents.refreshLimits());
 
 // Running agents: the latest list is the only thing killProcess may stop.
 let listed = new Map<number, ProcRow>();
@@ -461,6 +499,12 @@ app.whenReady().then(async () => {
   if (demoMode) mainWindow?.webContents.once('did-finish-load', () => setTimeout(() => mainWindow && playDemo(mainWindow), 3000));
   // After the window loads: on macOS the first scan brings up "allow access to Documents/Desktop/Downloads" prompts.
   mainWindow?.webContents.once('did-finish-load', () => void startIndexer());
+  if (!demoMode) startUpdater(() => mainWindow, agents.busyAgents);
+  // The usage bar is otherwise only filled by agents' turns: read the real numbers once at start.
+  if (!demoMode) {
+    mainWindow?.webContents.once('did-finish-load', () => void agents.refreshLimits());
+    setInterval(() => void agents.refreshLimits(), 30_000);
+  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

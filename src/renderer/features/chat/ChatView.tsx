@@ -1,4 +1,5 @@
 import { EditDiffs } from '@/components/DiffView';
+import { EmptyHero } from '@/components/empty-hero';
 import { toolEdits } from '@/lib/diff';
 import { Bot, Check, ChevronRight, ClipboardList, Copy, Loader2, MessageCircleQuestion, RotateCcw, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -338,11 +339,16 @@ export function ChatView({ agent, compact }: { agent: Agent; compact?: boolean }
   const thinking = (agent.status === 'working' || agent.status === 'starting') && !(last?.kind === 'tool' && last.state === 'running') && !(last && isLive(last));
   return (
     <Conversation className="min-h-0">
+      {/* Outside the message column so the dots cover the whole pane. */}
+      {agent.chat.length === 0 && !agent.setup && (
+        <EmptyHero
+          className="absolute inset-0"
+          title={`Hi, I'm ${agent.name}`}
+          description="Tell me what to build, fix or explain in this workspace. Type below to start."
+        />
+      )}
       <ConversationContent className={cn('mx-auto w-full gap-4', compact ? 'p-3' : 'max-w-3xl p-6')}>
         {agent.setup && <SetupCard agent={agent} />}
-        {agent.chat.length === 0 && !agent.setup && (
-          <p className="py-10 text-center text-sm text-muted-foreground">No messages yet. Say hi to {agent.name}.</p>
-        )}
         {groupTools(agent.chat).map((item) => {
           if (Array.isArray(item)) return <ToolGroup key={item[0].id} items={item} />;
           switch (item.kind) {

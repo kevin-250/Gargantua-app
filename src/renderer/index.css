@@ -58,6 +58,8 @@
 :root {
     /* Our title bar; main gives the native window buttons the same height (TITLEBAR_H). */
     --titlebar-h: 36px;
+    /* The status bar along the bottom; the fixed sidebar stops above it. */
+    --statusbar-h: 28px;
     /* Room on the left for macOS's traffic lights. */
     --titlebar-inset: 0px;
     --background: #ffffff;
@@ -267,4 +269,12 @@ html[data-platform='linux'] {
 }
 html[data-platform='darwin'] {
     --titlebar-inset: 72px;
+}
+
+/* Dot grid behind empty screens. Plain CSS: one layer, no per-dot nodes. */
+@layer components {
+  .dot-pattern {
+    background-image: radial-gradient(color-mix(in oklch, var(--muted-foreground) 35%, transparent) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
 }

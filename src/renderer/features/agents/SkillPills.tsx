@@ -14,8 +14,8 @@ import { SkillIcon } from './bits';
 /** Skills with settings, keyed by skill name. Only ponytail has any today; it reaches the agent as PONYTAIL_DEFAULT_MODE. */
 const PONYTAIL_LEVELS: PonytailLevel[] = ['lite', 'full', 'ultra', 'off'];
 
-/** The agent's skills as pills: × removes one, + adds from every installed skill. Changes apply on the next session start. */
-export function SkillPills({ agent }: { agent: Agent }) {
+/** The agent's skills behind one button: a drop-up lists those in use (× removes), Add skill searches every installed one. Changes apply on the next session start. */
+export function SkillsMenu({ agent }: { agent: Agent }) {
   const { actions } = useApp();
   const project = useProject();
   const hasPonytail = useHasPonytail();
@@ -57,61 +57,22 @@ export function SkillPills({ agent }: { agent: Agent }) {
   const level = agent.ponytail ?? project.ponytail ?? 'full';
 
   return (
-    <div className="flex min-w-0 items-center gap-1 overflow-x-auto pb-1.5 [scrollbar-width:none]" aria-label={`Skills of ${agent.name}`}>
-      {active.map((s) => {
-        const opts = s.name === 'ponytail' && hasPonytail;
-        const body = (
-          <>
-            <SkillIcon className="size-3 shrink-0" aria-hidden />
-            <span>{s.name}</span>
-            {opts && <span className="text-muted-foreground">· {level}</span>}
-          </>
-        );
-        return (
-          <span
-            key={s.id}
-            className={cn('group/pill flex h-6 shrink-0 items-center rounded-full border bg-muted/40 pr-1 pl-2 text-xs', pending && 'border-dashed opacity-70')}
-          >
-            {opts ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger className="flex items-center gap-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{body}</DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuLabel>Ponytail level</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={level}
-                    onValueChange={(v) => {
-                      actions.setPonytail(agent.id, v as PonytailLevel);
-                      setPending(true);
-                    }}
-                  >
-                    {PONYTAIL_LEVELS.map((l) => (
-                      <DropdownMenuRadioItem key={l} value={l} className="capitalize">{l}</DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <span className="flex items-center gap-1">{body}</span>
-            )}
-            <button
-              onClick={() => remove(s)}
-              aria-label={`Stop using ${s.name}`}
-              className="ml-0.5 flex size-4 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover/pill:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
-            >
-              <X className="size-3" />
-            </button>
-          </span>
-        );
-      })}
-      <Popover open={adding} onOpenChange={setAdding}>
-        <PopoverTrigger asChild>
-          <button className="flex h-6 shrink-0 items-center gap-1 rounded-full border border-dashed px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-            <Plus className="size-3" /> Add skill
-          </button>
-        </PopoverTrigger>
-        <PopoverContent className="w-80 p-0" align="end" side="top">
+    <Popover onOpenChange={(o) => !o && setAdding(false)}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Skills of ${agent.name}: ${active.length} in use`}
+          title="Skills"
+          className={cn('flex h-8 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground', pending && 'text-foreground')}
+        >
+          <SkillIcon className="size-3.5" />
+          <span className="tabular-nums">{active.length}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" align="end" side="top">
+        {adding ? (
           <Command>
-            <CommandInput placeholder="Search skills…" />
+            <CommandInput placeholder="Search skills…" autoFocus />
             <CommandList>
               <CommandEmpty>No skills found.</CommandEmpty>
               {list.map((s) => (
@@ -125,8 +86,56 @@ export function SkillPills({ agent }: { agent: Agent }) {
               ))}
             </CommandList>
           </Command>
-        </PopoverContent>
-      </Popover>
-    </div>
+        ) : (
+          <div className="flex flex-col p-1">
+            <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+              Skills in use{pending && ' · applies on the next message'}
+            </p>
+            <div className="max-h-64 overflow-y-auto">
+              {!active.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">None</p>}
+              {active.map((s) => (
+                <div key={s.id} className="flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-muted">
+                  <SkillIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="truncate">{s.name}</span>
+                  {s.name === 'ponytail' && hasPonytail && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="rounded px-1 text-xs text-muted-foreground capitalize hover:text-foreground">{level}</DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuLabel>Ponytail level</DropdownMenuLabel>
+                        <DropdownMenuRadioGroup
+                          value={level}
+                          onValueChange={(v) => {
+                            actions.setPonytail(agent.id, v as PonytailLevel);
+                            setPending(true);
+                          }}
+                        >
+                          {PONYTAIL_LEVELS.map((l) => (
+                            <DropdownMenuRadioItem key={l} value={l} className="capitalize">{l}</DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                  <button
+                    onClick={() => remove(s)}
+                    aria-label={`Stop using ${s.name}`}
+                    title="Remove"
+                    className="ml-auto flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={() => setAdding(true)}
+              className="mt-1 flex h-8 items-center gap-2 rounded-md border-t px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Plus className="size-3.5" /> Add skill
+            </button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

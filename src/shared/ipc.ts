@@ -14,6 +14,7 @@ import type {
   SetupConfig,
   SetupInfo,
   UsageDay,
+  StoreData,
 } from './model';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -22,7 +23,10 @@ export type ThemeMode = 'system' | 'light' | 'dark';
  * Bump whenever main and renderer must change together. In dev the window hot-reloads but the main
  * process does not, so the renderer compares this with main's copy and offers a restart on mismatch.
  */
-export const API_VERSION = 9;
+export const API_VERSION = 11;
+
+/** Public id of the GitHub OAuth App for "Continue with GitHub" (Device Flow must be on in its settings). Empty = button hidden. */
+export const GITHUB_CLIENT_ID = 'Ov23liGQyq3Ly1DgTiYX';
 
 export const IPC = {
   setTheme: 'theme:set',
@@ -65,8 +69,10 @@ export const IPC = {
   finishOnboarding: 'onboarding:finish',
   resetOnboarding: 'onboarding:reset',
   openDataFolder: 'app:open-data-folder',
+  reportProblem: 'app:report-problem',
   improveAgent: 'agent:improve',
   stopAll: 'agents:stop-all',
+  refreshLimits: 'limits:refresh',
   processes: 'agents:processes',
   killProcess: 'agents:kill-process',
   trashAgentFile: 'agent:trash-file',
@@ -75,6 +81,7 @@ export const IPC = {
   event: 'agent:event',
   agentPatch: 'agent:patch',
   usage: 'usage:update',
+  limits: 'limits:update',
   focusAgent: 'agent:focus',
   attention: 'agent:attention',
   bell: 'bell:list',
@@ -82,6 +89,8 @@ export const IPC = {
   openInTerminal: 'agent:open-in-terminal',
   setPermissionMode: 'agent:permission-mode',
   listFiles: 'agent:list-files',
+  githubStart: 'github:start',
+  githubWait: 'github:wait',
 } as const;
 
 /** A coding-agent CLI process running on this PC (Running agents list). */
@@ -110,7 +119,7 @@ export interface GargantuaApi {
   setTheme(mode: ThemeMode): Promise<void>;
   pickFolder(): Promise<string | null>;
 
-  load(): Promise<{ projects: ProjectRecord[]; usageToday: UsageDay; settings: Settings; showOnboarding: boolean; version: string; apiVersion?: number }>;
+  load(): Promise<{ projects: ProjectRecord[]; usageToday: UsageDay; limits: StoreData['limits']; settings: Settings; showOnboarding: boolean; version: string; apiVersion?: number }>;
   /** Stops the agent's current turn (like Esc in the terminal). */
   interrupt(agentId: string): Promise<void>;
   /** Claude Code sessions this agent ran (terminal or Gargantua), newest first. */
@@ -139,11 +148,19 @@ export interface GargantuaApi {
   finishOnboarding(answers: { email: string; theme: ThemeMode; extra: OnboardingExtra }): Promise<void>;
   /** Forgets that onboarding was done, so it shows again (Settings → About). */
   resetOnboarding(): Promise<void>;
+  /** Continue with GitHub, step 1: opens github.com/login/device and returns the code to type there. */
+  githubStart(): Promise<{ userCode: string }>;
+  /** Step 2: resolves with the user's GitHub name and primary verified email once they approve. */
+  githubWait(): Promise<{ name: string; email: string }>;
   openDataFolder(): Promise<void>;
+  /** Sends a bug report, idea or question to the developer (with the saved email, so they can reply). */
+  reportProblem(r: { type: 'bug' | 'idea' | 'question' | 'other'; message: string }): Promise<void>;
   /** Polishes a draft agent's "How to work" text with the user's own Claude Code (claude -p). */
   improveAgent(draft: { name: string; role: string; instructions: string }): Promise<string>;
   /** Stops every running agent; returns how many were running. */
   stopAll(): Promise<number>;
+  /** Re-reads the plan usage windows (Claude) and returns them. */
+  refreshLimits(): Promise<StoreData['limits']>;
   /** Coding-agent processes on this PC, including ones started outside Gargantua. */
   processes(): Promise<AgentProcess[]>;
   /** Stops one process from the latest processes() list (Gargantua's own via stop()). */
@@ -183,6 +200,7 @@ export interface GargantuaApi {
   on(channel: 'event', cb: (e: AgentEvent) => void): () => void;
   on(channel: 'agentPatch', cb: (p: { agentId: string; patch: Partial<AgentRecord> }) => void): () => void;
   on(channel: 'usage', cb: (u: UsageDay) => void): () => void;
+  on(channel: 'limits', cb: (l: StoreData['limits']) => void): () => void;
   on(channel: 'focusAgent', cb: (agentId: string) => void): () => void;
   on(channel: 'attention', cb: (e: import('./attention').BellEntry) => void): () => void;
   bell(): Promise<import('./attention').BellEntry[]>;

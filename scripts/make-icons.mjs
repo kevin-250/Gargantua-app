@@ -1,11 +1,14 @@
-// Builds assets/icon.png (512) and assets/icon.ico (16-256) from assets/icon.svg. Run: npm run icons
+// Builds assets/icon.png (512) and assets/icon.ico (16-256) from assets/icon-source.png. Run: npm run icons
 import sharp from 'sharp';
 import pngToIco from 'png-to-ico';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 
-// OS icons (taskbar, exe, notifications) crop the empty margin so the logo fills more of the square; the app's own svg keeps it.
-const svg = Buffer.from((await readFile('assets/icon.svg', 'utf8')).replace('viewBox="0 0 256 256"', 'viewBox="16 16 224 224"'));
-const png = (size) => sharp(svg, { density: 384 }).resize(size, size).png().toBuffer();
+// The source art sits on solid black: trim to the tile, then cut its rounded corners to transparency.
+const S = 1024;
+const tile = await sharp('assets/icon-source.png').trim({ background: '#000', threshold: 40 }).resize(S, S, { fit: 'fill' }).toBuffer();
+const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}"><rect x="4" y="4" width="${S - 8}" height="${S - 8}" rx="${S * 0.21}" fill="#fff"/></svg>`);
+const icon = await sharp(tile).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
+const png = (size) => sharp(icon).resize(size, size).png().toBuffer();
 
 await writeFile('assets/icon.png', await png(512));
 const sizes = [16, 24, 32, 48, 64, 128, 256];

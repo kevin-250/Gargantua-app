@@ -1,5 +1,5 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, FileText, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -33,11 +33,14 @@ export function PromptBox({
   placeholder = 'Message…',
   listFiles,
   images = false,
+  tools,
 }: {
   onSend: (text: string, images: ImageInput[]) => void;
   /** Files for @ mentions; omit to turn the picker off. */
   listFiles?: () => Promise<string[]>;
   images?: boolean;
+  /** Extra buttons left of Send (e.g. the agent's skills menu). */
+  tools?: ReactNode;
   onStop?: () => void;
   busy?: boolean;
   compact?: boolean;
@@ -118,10 +121,12 @@ export function PromptBox({
           className={cn(
             'min-h-12 px-4 pt-3.5 pr-14 text-[15px] text-foreground placeholder:text-muted-foreground',
             compact && 'min-h-10 pt-2.5 text-sm',
+            tools && 'pr-24',
           )}
         />
       </PromptInputBody>
-      <PromptInputFooter className={cn('absolute w-auto p-0', compact ? 'right-1.5 bottom-1.5' : 'right-2 bottom-2')}>
+      <PromptInputFooter className={cn('absolute w-auto gap-1 p-0', compact ? 'right-1.5 bottom-1.5' : 'right-2 bottom-2')}>
+        {tools}
         {busy && onStop ? (
           <Tooltip>
             <TooltipTrigger asChild>

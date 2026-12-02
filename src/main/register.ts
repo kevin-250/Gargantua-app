@@ -10,8 +10,11 @@ export function registerPayload(data: Pick<StoreData, 'installId' | 'settings' |
     version,
     os: osName,
     email: data.settings.email.trim().toLowerCase(),
+    name: data.settings.userName?.trim() || undefined,
     theme: data.settings.theme,
     extra: data.onboarding?.extra ?? ({} as OnboardingExtra),
+    github: data.onboarding?.github,
+    signIn: data.onboarding?.github ? 'github' : 'email',
   };
 }
 
@@ -24,6 +27,14 @@ export const heartbeatPayload = (data: Pick<StoreData, 'installId'>, version: st
 /** Due once per local day, and only after the user finished onboarding (where registering is disclosed). */
 export const heartbeatDue = (data: Pick<StoreData, 'onboarding' | 'lastHeartbeat'>, day: string) =>
   !!data.onboarding?.done && !data.onboarding.migrated && data.lastHeartbeat !== day;
+
+/** True when version a (e.g. "1.2.0") is newer than b. Non-numeric parts count as 0. */
+export function isNewer(a: string, b: string) {
+  const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  return false;
+}
 
 /** POST with a 10 s timeout; throws on network errors and non-2xx answers. */
 export async function postJson(url: string, body: unknown) {

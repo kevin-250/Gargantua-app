@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AgentEvent } from '../shared/events.ts';
-import { applyEvent, emptyRuntime } from './model.ts';
+import { applyEvent, emptyRuntime, withAvatars } from './model.ts';
 
 const ev = (type: AgentEvent['type'], payload: unknown, sub?: string): AgentEvent => ({ agentId: 'a', seq: 0, ts: 0, type, payload, ...(sub ? { sub } : {}) });
 
@@ -78,4 +78,11 @@ test('a question from Claude keeps its tool name and questions, and messages kee
   assert.equal(card.kind === 'permission' && card.toolName, 'AskUserQuestion');
   assert.deepEqual(card.kind === 'permission' && card.input.questions, questions);
   assert.equal(rt.status, 'waiting');
+});
+
+test('workspaces without an avatar get free ones, never one already used', () => {
+  const out = withAvatars([{ avatar: 0 }, {}, { avatar: 2 }, {}, {}], 4);
+  assert.deepEqual(out.map((p) => p.avatar), [0, 1, 2, 3, undefined]);
+  const kept = [{ avatar: 5 }];
+  assert.equal(withAvatars(kept, 12)[0], kept[0]); // unchanged records stay the same object, so nothing is re-saved
 });

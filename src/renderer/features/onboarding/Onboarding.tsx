@@ -1,12 +1,11 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Check, FolderPlus, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Copy, FolderPlus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import logo from '../../../../assets/icon.svg';
+import mascot from '../../assets/mascot.webp';
+import logo from '../../assets/argus-logo.webp';
 import type { ProviderId } from '../../../shared/events';
 import type { ThemeMode } from '../../../shared/ipc';
 import { useApp } from '../../state';
@@ -29,18 +28,18 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
   const [dir, setDir] = useState(1);
   const [name, setName] = useState('');
   const [email, setEmail] = useState(settingsData?.email ?? '');
-  const [emailError, setEmailError] = useState(false);
-  const [nameError, setNameError] = useState(false);
   const [chosen, setChosen] = useState<ProviderId[]>(settingsData?.providers?.length ? settingsData.providers : ['claude']);
   const [folder, setFolder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const emailRef = useRef<HTMLInputElement>(null);
+  // Continue with GitHub: null = idle, '' = asking GitHub for a code, else the code to type at github.com.
+  const [ghCode, setGhCode] = useState<string | null>(null);
+  const [ghError, setGhError] = useState('');
+  const [copied, setCopied] = useState(false);
   const stepRef = useRef<HTMLDivElement>(null);
 
-  const validEmail = EMAIL.test(email.trim());
-  const validName = name.trim().length > 0;
-  const canNext = step === 0 ? validName && validEmail : step === 2 ? chosen.length > 0 : true;
+  // GitHub is the only way in: step 1 moves on once it gave a name and email.
+  const signedIn = EMAIL.test(email.trim());
+  const canNext = step === 0 ? signedIn : step === 2 ? chosen.length > 0 : true;
   const last = step === STEPS - 1;
   const go = (d: 1 | -1) => {
     setDir(d);
@@ -49,12 +48,6 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
 
   const next = async () => {
     if (busy) return;
-    if (step === 0 && !(validName && validEmail)) {
-      setNameError(!validName);
-      setEmailError(!validEmail);
-      (validName ? emailRef : nameRef).current?.focus();
-      return;
-    }
     if (!canNext) return;
     if (last) return actions.closeOnboarding();
     if (step === 3) {
@@ -80,6 +73,23 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
     void next();
   };
 
+  const continueWithGitHub = async () => {
+    setGhError('');
+    setGhCode('');
+    try {
+      setGhCode((await window.gargantua.githubStart()).userCode);
+      const u = await window.gargantua.githubWait();
+      setName(u.name);
+      setEmail(u.email);
+      go(1);
+    } catch (e) {
+      // Electron wraps main's error: keep only our message.
+      setGhError(String((e as Error).message ?? e).replace(/^.*Error: /, ''));
+    } finally {
+      setGhCode(null);
+    }
+  };
+
   const pickTheme = (e: KeyboardEvent<HTMLDivElement>) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
@@ -101,51 +111,46 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
     body = (
       <div className="space-y-5">
         <div className="space-y-3 text-center">
-          <img src={logo} alt="" className="mx-auto size-14" />
+          <img src={logo} alt="Argus" className="mx-auto size-40 drop-shadow-lg" draggable={false} />
           <h2 className="text-xl font-semibold tracking-tight">Welcome to Argus</h2>
           <p className="text-sm text-muted-foreground">Run teams of coding agents on your own computer, one workspace per project.</p>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="ob-name">Your name</Label>
-          <Input
-            id="ob-name"
-            ref={nameRef}
-            autoFocus
-            autoComplete="name"
-            maxLength={80}
-            value={name}
-            aria-invalid={nameError && !validName}
-            aria-describedby={nameError && !validName ? 'ob-name-error' : undefined}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (e.target.value.trim()) setNameError(false);
-            }}
-          />
-          {nameError && !validName && (
-            <p id="ob-name-error" className="text-xs text-destructive">
-              Enter your name.
+        <div className="space-y-2">
+          {signedIn ? (
+            <p className="rounded-md border px-3 py-2 text-center text-sm">
+              Signed in as <span className="font-medium">{name || email}</span>
             </p>
+          ) : (
+            <Button type="button" className="w-full" disabled={ghCode !== null} onClick={() => void continueWithGitHub()}>
+              {ghCode === null ? <GitHubMark /> : <Loader2 className="animate-spin motion-reduce:animate-none" />} Continue with GitHub
+            </Button>
           )}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="ob-email">Email</Label>
-          <Input
-            id="ob-email"
-            ref={emailRef}
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            aria-invalid={emailError && !validEmail}
-            aria-describedby="ob-email-note"
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (EMAIL.test(e.target.value.trim())) setEmailError(false);
-            }}
-          />
-          <p id="ob-email-note" className={cn('text-xs', emailError && !validEmail ? 'text-destructive' : 'text-muted-foreground')}>
-            {emailError && !validEmail ? 'Enter a valid email, like you@example.com.' : 'Sent once to register your copy of Argus.'}
-          </p>
+          {ghCode ? (
+            <div className="space-y-2 rounded-lg border bg-muted/40 p-3 text-center" aria-live="polite">
+              <p className="text-xs text-muted-foreground">Enter this code in the GitHub page that opened:</p>
+              <div className="flex items-center justify-center gap-2">
+                <span className="font-mono text-3xl font-bold tracking-[0.2em] select-all">{ghCode}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(ghCode);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  }}
+                >
+                  {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+            </div>
+          ) : ghError ? (
+            <p className="text-center text-xs text-destructive" role="alert">
+              {ghError}
+            </p>
+          ) : (
+            <p className="text-center text-xs text-muted-foreground">Your email and public GitHub profile are sent once to register your copy of Argus.</p>
+          )}
         </div>
       </div>
     );
@@ -232,9 +237,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
   else
     body = (
       <div className="space-y-3 py-6 text-center">
-        <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary">
-          <Check className="size-6" />
-        </span>
+        <img src={mascot} alt="" className="mx-auto size-24 drop-shadow-md" draggable={false} />
         <h2 className="text-xl font-semibold tracking-tight">You're all set</h2>
         <p className="text-sm text-muted-foreground">
           {folder ? 'Your project is in the sidebar. Create agents to start.' : 'Add a project from the sidebar, then create agents.'}
@@ -249,7 +252,7 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
         onKeyDown={onKeyDown}
-        overlayClassName="top-(--titlebar-h) bg-secondary backdrop-blur-none supports-backdrop-filter:backdrop-blur-none"
+        overlayClassName="dot-pattern top-(--titlebar-h) bg-secondary backdrop-blur-none supports-backdrop-filter:backdrop-blur-none"
         className="gap-0 overflow-hidden bg-background p-0 shadow-sm sm:max-w-md"
       >
         <DialogTitle className="sr-only">Set up Argus</DialogTitle>
@@ -299,6 +302,14 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function GitHubMark() {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden className="size-4">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+    </svg>
   );
 }
 

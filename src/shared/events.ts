@@ -11,7 +11,8 @@ export type AgentEventType =
   | 'usage'
   | 'error'
   | 'ended'
-  | 'setup';
+  | 'setup'
+  | 'limits';
 
 export type AgentEvent = {
   agentId: string;
@@ -42,6 +43,8 @@ export type Payloads = {
   error: { message: string };
   ended: Record<string, never>;
   setup: { state: 'running' | 'done' | 'failed'; line?: string };
+  /** Plan usage windows, shortest first (Claude: 5 h, 7 days): % used and when it resets (ms). Account-wide, not per agent. */
+  limits: { windows: { used: number; resetsAt?: number }[] };
 };
 
 /** A pasted image sent with a message: base64 data without the data: prefix. */

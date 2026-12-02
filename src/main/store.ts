@@ -27,6 +27,7 @@ const empty = (): StoreData => ({
   usageLog: [],
   projects: [],
   usage: {},
+  limits: {},
   approvedSetup: {},
   worktreeProbe: {},
 });

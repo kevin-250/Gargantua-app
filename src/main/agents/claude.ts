@@ -68,6 +68,40 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
 
 let claudePath: string | undefined;
 
+/**
+ * The plan's 5-hour and weekly usage, asked of an idle Claude session (no message sent, no tokens; ~6 s).
+ * Null when plan limits don't apply (API key, Bedrock…) or Claude isn't installed.
+ */
+export async function claudeLimits(): Promise<Payloads['limits'] | null> {
+  if (!claudePath && !(await claudeAdapter.detect()).installed) return null;
+  const abort = new AbortController();
+  // A prompt stream that never sends anything: the session only answers the usage request.
+  const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
+    await new Promise((r) => abort.signal.addEventListener('abort', r));
+  })();
+  const q = query({
+    prompt,
+    options: {
+      abortController: abort,
+      pathToClaudeCodeExecutable: claudePath,
+      settingSources: [],
+      spawnClaudeCodeProcess: (o) => spawn(o.command, o.args, { cwd: o.cwd, env: o.env, signal: o.signal, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }),
+    },
+  });
+  const timeout = setTimeout(() => abort.abort(), 30_000);
+  try {
+    // shortcut: experimental SDK API; if a release renames it this throws and the bar keeps its last values until the next turn.
+    const r = await q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
+    const windows = [r.rate_limits?.five_hour, r.rate_limits?.seven_day].flatMap((w) =>
+      w?.utilization == null ? [] : [{ used: Math.round(w.utilization), resetsAt: w.resets_at ? Date.parse(w.resets_at) : undefined }],
+    );
+    return windows.length ? { windows } : null;
+  } finally {
+    clearTimeout(timeout);
+    abort.abort();
+  }
+}
+
 export const claudeAdapter: AgentAdapter = {
   id: 'claude',
   label: 'Claude Code',
@@ -206,6 +240,13 @@ export const claudeAdapter: AgentAdapter = {
                 emit('tool_result', { id: b.tool_use_id, output: blockText(b.content).slice(0, 8000), isError: !!b.is_error }, sub);
               else if (b.type === 'text' && sub && b.text.trim()) emit('message', { id: `${m.uuid ?? Date.now()}-u`, role: 'user', text: b.text }, sub);
             }
+          break;
+        }
+        case 'rate_limit_event': {
+          // The CLI sends both plan windows in unifiedWindows (not in the SDK's types yet); utilization is 0–1, resetsAt in seconds.
+          const w = (m.rate_limit_info as { unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number }> }).unifiedWindows;
+          const windows = [w?.five_hour, w?.seven_day].flatMap((x) => (x?.utilization == null ? [] : [{ used: Math.round(x.utilization * 100), resetsAt: x.resetsAt && x.resetsAt * 1000 }]));
+          if (windows.length) emit('limits', { windows });
           break;
         }
         case 'result': {

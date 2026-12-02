@@ -3,9 +3,9 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentEvent, AgentEventType, ImageInput, Payloads } from '../../shared/events';
+import type { AgentEvent, AgentEventType, ImageInput, Payloads, ProviderId } from '../../shared/events';
 import { IPC, type DeleteResult, type MergeResult } from '../../shared/ipc';
-import type { AgentRecord, PermissionMode, ProjectRecord, ProviderStatus } from '../../shared/model';
+import type { AgentRecord, PermissionMode, ProjectRecord, ProviderStatus, StoreData } from '../../shared/model';
 import { createAgentFile, pastSessions, transcriptEvents } from '../claudeFiles';
 import { agentBody } from '../../shared/agentFile';
 import { NEW_SESSION_WORK, workPatch } from '../../shared/workTime';
@@ -14,7 +14,7 @@ import * as g from '../git';
 import { runSetup, runTeardown, type SetupEnv } from '../setup';
 import { addUsage, saveStore, store } from '../store';
 import { openTerminal } from '../platform';
-import { claudeAdapter, killTree } from './claude';
+import { claudeAdapter, claudeLimits, killTree } from './claude';
 import { codexAdapter } from './codex';
 import { geminiAdapter } from './gemini';
 import { errText, log } from '../log';
@@ -76,6 +76,23 @@ async function patchAgent(agent: AgentRecord, patch: Partial<AgentRecord>) {
 }
 
 // ---------- providers ----------
+
+function setLimits(provider: ProviderId, l: Payloads['limits']) {
+  store().limits[provider] = l;
+  send(IPC.limits, store().limits);
+  void saveStore();
+}
+
+/** Asks Claude for the plan usage now (app start, refresh button); agents' turns keep it current after that. */
+let limitsInFlight: Promise<StoreData['limits']> | undefined;
+export function refreshLimits() {
+  // One read at a time: the 30 s timer and the ↻ button share a read that is still running (each takes ~6 s).
+  return (limitsInFlight ??= (async () => {
+    const l = await claudeLimits().catch((e) => (log('warn', 'agent', 'usage limits failed', { error: errText(e) }), null));
+    if (l) setLimits('claude', l);
+    return store().limits;
+  })().finally(() => (limitsInFlight = undefined)));
+}
 
 export async function detectProviders(): Promise<ProviderStatus[]> {
   await claudeAdapter.detect(); // also remembers claude.exe's path for the SDK
@@ -297,6 +314,8 @@ async function startAgentNow(projectId: string, agentId: string) {
       await patchAgent(live, { tokens: (live.tokens ?? 0) + u.tokens, costUsd: (live.costUsd ?? 0) + u.costUsd });
       send(IPC.usage, addUsage({ ts: Date.now(), projectId: project.id, agentId, agentName: live.name, model: live.model, ...u }));
       rescanSoon(); // agents may have created, moved or deleted files
+    } else if (e.type === 'limits') {
+      setLimits(findAgentAnywhere(agentId).agent.provider, e.payload as Payloads['limits']);
     } else if (e.type === 'ended') {
       running.delete(agentId);
       const wt = findAgentAnywhere(agentId).agent.worktree;
@@ -636,3 +655,6 @@ export async function setPermissionMode(agentId: string, mode: PermissionMode) {
   await running.get(agentId)?.handle.setPermissionMode?.(mode);
   log('info', 'agent', 'permission mode', { agent: agent.name, mode, live: running.has(agentId) });
 }
+
+/** Running agents in the middle of a turn (working, or waiting on the user). */
+export const busyAgents = () => [...running.keys()].filter((id) => ['starting', 'working', 'waiting'].includes(lastStatus.get(id) ?? '')).length;

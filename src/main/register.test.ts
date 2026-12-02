@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { EMAIL, heartbeatDue, heartbeatPayload, postJson, registerPayload, registerPending } from './register.ts';
+import { EMAIL, heartbeatDue, heartbeatPayload, isNewer, postJson, registerPayload, registerPending } from './register.ts';
 
 const settings = { email: '  Me@Example.COM ', theme: 'dark' } as never;
 const extra = { providers: ['claude', 'codex'], firstWorkspace: true } as never;
 
 test('payload trims and lowercases the email and carries the answers', () => {
   const p = registerPayload({ installId: 'id-1', settings, onboarding: { done: true, completedAt: 1, extra } }, '1.0.0', 'Windows 11 Pro (10.0.26300)');
-  assert.deepEqual(p, { app: 'gargantua', installId: 'id-1', version: '1.0.0', os: 'Windows 11 Pro (10.0.26300)', email: 'me@example.com', theme: 'dark', extra });
+  assert.deepEqual(p, { app: 'gargantua', installId: 'id-1', version: '1.0.0', os: 'Windows 11 Pro (10.0.26300)', email: 'me@example.com', name: undefined, theme: 'dark', extra, github: undefined, signIn: 'email' });
 });
 
 test('pending only for a finished, unconfirmed onboarding', () => {
@@ -51,4 +51,12 @@ test('send succeeds on 2xx and throws on errors and offline', async () => {
   await assert.rejects(postJson(`${base}/fail`, {}), /HTTP 500/);
   srv.close();
   await assert.rejects(postJson(base, {})); // nothing listening any more
+});
+
+test('isNewer compares release versions numerically', () => {
+  assert.equal(isNewer('1.10.0', '1.9.3'), true);
+  assert.equal(isNewer('1.1.0', '1.1.0'), false);
+  assert.equal(isNewer('1.0.9', '1.1'), false);
+  assert.equal(isNewer('2', '1.99.99'), true);
+  assert.equal(isNewer('', '1.0.0'), false);
 });
