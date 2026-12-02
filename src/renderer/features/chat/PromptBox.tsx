@@ -1,6 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, FileText, Square } from 'lucide-react';
+import { ArrowUp, FileText, Paperclip, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   PromptInput,
@@ -34,8 +34,14 @@ export function PromptBox({
   listFiles,
   images = false,
   tools,
+  attach = false,
+  onTyping,
 }: {
   onSend: (text: string, images: ImageInput[]) => void;
+  /** Shows the attach button: picked files go into the message as paths, and the agent reads them. */
+  attach?: boolean;
+  /** Called when the box goes from empty to having text (to warm the agent up). */
+  onTyping?: () => void;
   /** Files for @ mentions; omit to turn the picker off. */
   listFiles?: () => Promise<string[]>;
   images?: boolean;
@@ -50,8 +56,21 @@ export function PromptBox({
   const [mention, setMention] = useState<{ start: number; hits: string[]; index: number } | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
 
+  const typed = useRef(false);
+  // Attached files show as pills and go into the message as paths when it is sent.
+  const [attached, setAttached] = useState<string[]>([]);
+  const attachFiles = async (form: HTMLFormElement | null) => {
+    const paths = await window.gargantua.pickFiles().catch(() => [] as string[]);
+    if (!paths.length) return;
+    setAttached((a) => [...new Set([...a, ...paths])]);
+    onTyping?.();
+    form?.querySelector('textarea')?.focus();
+  };
+
   const onInput = async (el: HTMLTextAreaElement) => {
     box.current = el;
+    if (el.value && !typed.current) onTyping?.();
+    typed.current = !!el.value;
     const m = listFiles && mentionAt(el.value, el.selectionStart);
     if (!m) return setMention(null);
     // Fresh list each time the picker opens: agents create files as they work.
@@ -90,7 +109,11 @@ export function PromptBox({
           const m = /^data:(image\/[a-z]+);base64,(.*)$/.exec(f.url ?? '');
           return m ? [{ mediaType: m[1] as ImageInput['mediaType'], data: m[2] }] : [];
         });
-        if (msg.text.trim() || imgs.length) onSend(msg.text.trim(), imgs);
+        typed.current = false; // the box is cleared on send
+        const files = attached.map((p) => (/\s/.test(p) ? `"${p}"` : p)).join('\n');
+        const text = [files, msg.text.trim()].filter(Boolean).join('\n\n');
+        if (text || imgs.length) onSend(text, imgs);
+        setAttached([]);
       }}
       className={cn(
         'relative',
@@ -115,6 +138,32 @@ export function PromptBox({
         </ul>
       )}
       <PromptInputAttachments>{(f) => <PromptInputAttachment data={f} />}</PromptInputAttachments>
+      {attached.length > 0 && (
+        <div className="flex w-full flex-wrap gap-1.5 px-3 pt-2.5">
+          {attached.map((p) => {
+            const name = p.split(/[\\/]/).pop() ?? p;
+            return (
+              <Tooltip key={p}>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex h-6 max-w-56 items-center gap-1 rounded-full border border-sky-500/25 bg-sky-500/10 pr-1 pl-2 text-xs font-medium text-sky-700 dark:text-sky-300">
+                    <FileText className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${name}`}
+                      onClick={() => setAttached((a) => a.filter((x) => x !== p))}
+                      className="rounded-full p-0.5 hover:bg-sky-500/20"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-md break-all">{p}</TooltipContent>
+              </Tooltip>
+            );
+          })}
+        </div>
+      )}
       <PromptInputBody onKeyDownCapture={onKeyDownCapture} onInput={(e) => void onInput(e.target as HTMLTextAreaElement)}>
         <PromptInputTextarea
           placeholder={placeholder}
@@ -126,6 +175,21 @@ export function PromptBox({
         />
       </PromptInputBody>
       <PromptInputFooter className={cn('absolute w-auto gap-1 p-0', compact ? 'right-1.5 bottom-1.5' : 'right-2 bottom-2')}>
+        {attach && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Attach files"
+                onClick={(e) => void attachFiles(e.currentTarget.closest('form'))}
+                className={cn('flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground', compact && 'size-7')}
+              >
+                <Paperclip className="size-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">Attach files (the agent reads them from their path)</TooltipContent>
+          </Tooltip>
+        )}
         {tools}
         {busy && onStop ? (
           <Tooltip>

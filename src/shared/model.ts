@@ -80,7 +80,16 @@ export type ProjectRecord = {
 };
 
 /** A todo in a workspace. agentId = the agent it was sent to (the supervisor when it should pick); none = not sent yet. */
-export type Task = { id: string; text: string; createdAt: number; agentId?: string; done?: boolean };
+/** state: 'working' while its agent's turn runs, 'failed' when that turn errored or was stopped. */
+export type Task = { id: string; text: string; createdAt: number; agentId?: string; done?: boolean; state?: 'working' | 'failed' };
+
+/** Ends the agent's working tasks when its turn ends: done turns them done, anything else failed. */
+export const finishTasks = (projects: ProjectRecord[], agentId: string, ok: boolean): ProjectRecord[] =>
+  projects.map((p) =>
+    p.tasks?.some((t) => t.agentId === agentId && t.state === 'working')
+      ? { ...p, tasks: p.tasks.map((t) => (t.agentId === agentId && t.state === 'working' ? (ok ? { ...t, done: true, state: undefined } : { ...t, state: 'failed' as const }) : t)) }
+      : p,
+  );
 
 export type UsageDay = { tokens: number; costUsd: number };
 

@@ -31,6 +31,7 @@ export const GITHUB_CLIENT_ID = 'Ov23liGQyq3Ly1DgTiYX';
 export const IPC = {
   setTheme: 'theme:set',
   pickFolder: 'dialog:pick-folder',
+  pickFiles: 'dialog:pick-files',
   load: 'store:load',
   saveProjects: 'store:save-projects',
   providers: 'providers:detect',
@@ -61,6 +62,7 @@ export const IPC = {
   installPlugin: 'plugins:install',
   addCodexSkill: 'skills:add-codex',
   interrupt: 'agent:interrupt',
+  warm: 'agent:warm',
   useSession: 'agent:use-session',
   log: 'app:log',
   saveSettings: 'settings:save',
@@ -118,10 +120,14 @@ export interface GargantuaApi {
   platform: string;
   setTheme(mode: ThemeMode): Promise<void>;
   pickFolder(): Promise<string | null>;
+  /** Files to attach to a message: their paths go into the text and the agent reads them. */
+  pickFiles(): Promise<string[]>;
 
   load(): Promise<{ projects: ProjectRecord[]; usageToday: UsageDay; limits: StoreData['limits']; settings: Settings; showOnboarding: boolean; version: string; apiVersion?: number }>;
   /** Stops the agent's current turn (like Esc in the terminal). */
   interrupt(agentId: string): Promise<void>;
+  /** Starts the agent hidden while the user types; nothing shows until a message is sent. */
+  warm(agentId: string): Promise<void>;
   /** Claude Code sessions this agent ran (terminal or Gargantua), newest first. */
   agentSessions(agentId: string): Promise<PastSession[]>;
   /** Skills the agent can use, from Claude (personal, project, plugins) and Codex. */

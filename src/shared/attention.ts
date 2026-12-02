@@ -33,7 +33,8 @@ export function attentionOf(e: Pick<AgentEvent, 'type' | 'payload'>, lastReply =
   if (s === 'error') return { kind: 'error', text: 'Stopped with an error' };
   if (s === 'done') {
     const last = lastReply.trim().split('\n').pop() ?? '';
-    return { kind: 'finished', text: last ? `Finished: ${short(last, 100)}` : 'Finished' };
+    // The title already says "finished": the text is just the reply's last line.
+    return { kind: 'finished', text: last ? short(last, 100) : 'Finished' };
   }
   return null;
 }

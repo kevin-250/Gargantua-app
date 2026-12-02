@@ -99,6 +99,13 @@ handle(IPC.setTheme, (mode) => {
   if (THEMES.includes(mode as ThemeMode)) nativeTheme.themeSource = mode as ThemeMode;
 });
 
+ipcMain.handle(IPC.pickFiles, async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const opts = { title: 'Attach files', properties: ['openFile' as const, 'multiSelections' as const] };
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+  return r.canceled ? [] : r.filePaths;
+});
+
 ipcMain.handle(IPC.pickFolder, async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const opts = { title: 'Add workspace', properties: ['openDirectory' as const] };
@@ -245,9 +252,13 @@ handle(IPC.resetOnboarding, async () => {
 handle(IPC.openDataFolder, () => shell.openPath(app.getPath('userData')));
 
 /** The renderer owns UI fields; main keeps the runtime fields it manages (copy, session, port slot). */
+/** Agent fields a running Claude process was started with. */
+const WARM_KEYS = ['name', 'role', 'instructions', 'model', 'tools', 'skills', 'ponytail', 'claudeAgent'] as const;
+
 handle(IPC.saveProjects, async (incoming) => {
   if (!Array.isArray(incoming)) throw new Error('Invalid projects');
   const prev = new Map(store().projects.flatMap((p) => p.agents.map((a) => [a.id, a] as const)));
+  const prevPonytail = new Map(store().projects.map((p) => [p.id, p.ponytail]));
   const synced: Promise<unknown>[] = [];
   store().projects = (incoming as ProjectRecord[]).map((p) => ({
     ...p,
@@ -256,6 +267,8 @@ handle(IPC.saveProjects, async (incoming) => {
       const home = a.home ?? p.path; // subfolder agents (imported parent folder) live in their own folder
       if (!old) return { ...a, cwd: home, managedFile: undefined }; // only main marks a file as Gargantua's
       const next: AgentRecord = { ...a, worktree: old.worktree, claudeSessionId: old.claudeSessionId, slot: old.slot, managedFile: old.managedFile, cwd: old.worktree ? old.cwd : home };
+      // A hidden warm agent started with the old settings: drop it, the next keystroke starts a fresh one.
+      if (WARM_KEYS.some((k) => JSON.stringify(old[k]) !== JSON.stringify(next[k])) || prevPonytail.get(p.id) !== p.ponytail) void agents.discardWarm(a.id);
       // Keep Gargantua's own agent file in step with edits (rename, role, model, tools). The slug stays, so sessions still match.
       const slug = old.managedFile;
       if (slug)
@@ -380,6 +393,7 @@ handle(IPC.installPlugin, (id) =>
 );
 handle(IPC.addCodexSkill, (name) => addCodexSkill(str(name, 'skill name')));
 handle(IPC.interrupt, (aid) => agents.interruptAgent(str(aid)));
+handle(IPC.warm, (aid) => agents.warmAgent(str(aid)));
 handle(IPC.useSession, (aid, sid) => agents.useSession(str(aid), sid === null ? null : str(sid)));
 handle(IPC.bell, () => store().bell ?? []);
 handle(IPC.openInTerminal, (aid) => agents.openInTerminal(str(aid)));

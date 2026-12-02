@@ -93,6 +93,8 @@ function AgentBody({ agent, compact, hideInput }: { agent: Agent; compact?: bool
         images={agent.provider === 'claude'}
         tools={agent.provider === 'claude' && <SkillsMenu agent={agent} />}
         listFiles={() => window.gargantua.listFiles(agent.id)}
+        attach
+        onTyping={() => void window.gargantua.warm(agent.id).catch(() => undefined)}
         placeholder={onlyRuns ? `Start ${agent.name} on its own…` : `Message ${agent.name}…`}
       />
     </div>

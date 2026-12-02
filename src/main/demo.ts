@@ -85,7 +85,7 @@ export function playDemo(win: BrowserWindow) {
   ev('d-tests', 'message', { id: 'a3', role: 'assistant', text: 'The total was rounded twice. Fixed it.\nAll 48 tests pass.' });
   ev('d-tests', 'status', { status: 'done' });
   send(IPC.agentPatch, { agentId: 'd-tests', patch: { workMs: 133_000 } });
-  attention('d-tests', 'tests', 'finished', 'Finished: All 48 tests pass.');
+  attention('d-tests', 'tests', 'finished', 'All 48 tests pass. The total was rounded twice in cart.ts and checkout.ts; both now round o…');
 
   // docs (in the collapsed Infra group): error.
   ev('d-docs', 'error', { message: "Claude can't reach its API: HTTP 529 (overloaded)." });

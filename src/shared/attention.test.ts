@@ -10,7 +10,7 @@ test('attention text per event', () => {
   });
   assert.equal(attentionOf({ type: 'permission_request', payload: { requestId: 'r', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Which DB?' }] } } })?.text, 'Which DB?');
   assert.equal(attentionOf({ type: 'error', payload: { message: 'boom\n  at x' } })?.text, 'boom at x');
-  assert.equal(attentionOf({ type: 'status', payload: { status: 'done' } }, 'Done.\nAll tests pass.')?.text, 'Finished: All tests pass.');
+  assert.equal(attentionOf({ type: 'status', payload: { status: 'done' } }, 'Done.\nAll tests pass.')?.text, 'All tests pass.');
   assert.equal(attentionOf({ type: 'status', payload: { status: 'working' } }), null);
 });
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Circle, CircleCheck, X } from 'lucide-react';
+import { Circle, CircleAlert, CircleCheck, LoaderCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -46,11 +46,30 @@ function TaskList({ project }: { project: Project }) {
               aria-label={t.done ? 'Mark as not done' : 'Mark as done'}
               className="shrink-0 rounded-full text-muted-foreground hover:text-foreground"
             >
-              {t.done ? <CircleCheck className="size-5 fill-green-600 text-white dark:text-background" /> : <Circle className="size-5" />}
+              {t.done ? (
+                <CircleCheck className="size-5 fill-green-600 text-white dark:text-background" />
+              ) : t.state === 'working' ? (
+                <LoaderCircle className="size-5 animate-spin text-muted-foreground motion-reduce:animate-none" aria-label="Working" />
+              ) : t.state === 'failed' ? (
+                <CircleAlert className="size-5 text-destructive" />
+              ) : (
+                <Circle className="size-5" />
+              )}
             </button>
             <span className={cn('min-w-0 flex-1 text-sm break-words', t.done && 'text-muted-foreground line-through')}>{t.text}</span>
+            {t.state === 'failed' && agent && (
+              <>
+                <span className="shrink-0 text-xs text-destructive">Didn’t finish</span>
+                <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={() => actions.sendTask(project.id, t.id, agent.id, t.text)}>
+                  Send again
+                </Button>
+              </>
+            )}
             {agent ? (
-              <span className="shrink-0 text-xs text-muted-foreground">{isSupervisor(agent) ? 'Supervisor' : agent.name}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {t.state === 'working' ? 'Working · ' : ''}
+                {isSupervisor(agent) ? 'Supervisor' : agent.name}
+              </span>
             ) : t.agentId ? (
               <span className="shrink-0 text-xs text-muted-foreground">Agent removed</span>
             ) : (

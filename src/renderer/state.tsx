@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from 'sonner';
 import type { ImageInput, ProviderId } from '../shared/events';
 import type { AgentRecord, PonytailLevel, GroupColor, OnboardingExtra, ProjectRecord, ProviderStatus, Settings, StoreData, UsageDay, ViewMode } from '../shared/model';
+import { finishTasks } from '../shared/model';
 import { applyEvent, emptyRuntime, withAvatars, type Agent, type AgentRuntime, type Project } from './model';
 import { API_VERSION, type ThemeMode } from '../shared/ipc';
 import { playAttentionSound } from './lib/sounds';
@@ -123,6 +124,9 @@ function useAppState() {
         // Our own turns also touch the session file: they are not "outside activity".
         if (e.type === 'status' || e.type === 'ended') seen.current[e.agentId] = Date.now() + 2000;
         setRuntime((r) => ({ ...r, [e.agentId]: applyEvent(r[e.agentId] ?? emptyRuntime(), e) }));
+        // The end of the agent's own turn (not a subagent's) settles the tasks it was working on.
+        const st = e.type === 'status' && !e.sub ? (e.payload as { status: string }).status : '';
+        if (st === 'done' || st === 'error' || st === 'stopped') setRecords((ps) => finishTasks(ps, e.agentId, st === 'done'));
       }),
       api().on('agentPatch', ({ agentId, patch }) =>
         setRecords((ps) => ps.map((p) => ({ ...p, agents: p.agents.map((a) => (a.id === agentId ? { ...a, ...patch } : a)) }))),
@@ -135,11 +139,13 @@ function useAppState() {
         const st = settingsRef.current;
         if (st?.sound && !document.hasFocus()) playAttentionSound(e.kind, st.soundVolume);
         // One toast per agent and kind: a repeat replaces it instead of stacking.
-        toast(`${e.agentName} ${e.kind === 'finished' ? 'finished' : e.kind === 'error' ? 'hit an error' : 'needs you'}`, {
+        // The status icon says what happened; long names and replies are cut so the toast keeps its size (full text: the bell).
+        const show = e.kind === 'finished' ? toast.success : e.kind === 'error' ? toast.error : toast.warning;
+        show(`${e.agentName} ${e.kind === 'finished' ? 'finished' : e.kind === 'error' ? 'hit an error' : 'needs you'}`, {
           id: e.agentId + e.kind,
           description: e.text,
-          className: `attention-toast`,
-          style: { '--g': `var(--status-${ATTENTION_STATUS[e.kind]})` } as React.CSSProperties,
+          // content: full width beside the icon (3rem), else the clamped text shrinks and "Show" squeezes in beside it.
+          classNames: { content: 'basis-[calc(100%-3rem)]', title: 'truncate', description: 'line-clamp-2 [overflow-wrap:anywhere]' },
           action: { label: 'Show', onClick: () => openRef.current(e.agentId) },
         });
       }),
@@ -392,6 +398,8 @@ function useAppState() {
     },
     async interrupt(id: string) {
       uiLog('info', 'stop turn', { agentId: id });
+      // A stopped turn ends as "done": settle its tasks as not finished first.
+      setRecords((ps) => finishTasks(ps, id, false));
       await (api().interrupt?.(id) ?? api().stop(id)).catch((e) => toast.error(errMsg(e)));
     },
     async stopAll() {
@@ -494,11 +502,11 @@ function useAppState() {
     sendTask(pid: string, taskId: string, agentId: string, text: string) {
       const agent = records.find((p) => p.id === pid)?.agents.find((a) => a.id === agentId);
       if (!agent) return;
-      updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.map((t) => (t.id === taskId ? { ...t, agentId } : t)) }));
+      updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.map((t) => (t.id === taskId ? { ...t, agentId, done: false, state: 'working' } : t)) }));
       void actions.sendMessage(agentId, isSupervisor(agent) ? `New task. Give it to the agent best suited for it:\n\n${text}` : text);
     },
     toggleTask: (pid: string, taskId: string) =>
-      updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)) })),
+      updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.map((t) => (t.id === taskId ? { ...t, done: !t.done, state: undefined } : t)) })),
     deleteTask: (pid: string, taskId: string) => updateProject(pid, (p) => ({ ...p, tasks: p.tasks?.filter((t) => t.id !== taskId) })),
     /** Opens a run in the tab of the agent it belongs to (same name), else in the tab of the agent that ran it. */
     openRun(ownerId: string, runId: string) {

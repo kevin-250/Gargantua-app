@@ -39,7 +39,8 @@ const ICON = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirn
 
 const ADAPTERS: Record<string, AgentAdapter> = { claude: claudeAdapter, codex: codexAdapter, gemini: geminiAdapter };
 
-type Running = { handle: AgentHandle; ready: Promise<void>; projectId: string };
+/** warm: started hidden while the user types; invisible to the UI until its first message. */
+type Running = { handle: AgentHandle; ready: Promise<void>; projectId: string; warm?: boolean };
 const running = new Map<string, Running>();
 let win: () => BrowserWindow | undefined = () => undefined;
 let activeAgentInUi: string | null = null;
@@ -191,29 +192,60 @@ const starting = new Map<string, Promise<void>>();
  * Starts an agent once. Creating an agent and sending its first message both start it; without this the two
  * raced past the `running` check (set only after the copy is made) and launched two Claude processes.
  */
-export function startAgent(projectId: string, agentId: string): Promise<void> {
-  if (running.has(agentId)) return Promise.resolve();
+export function startAgent(projectId: string, agentId: string, warm = false): Promise<void> {
+  // A real start (create, restart, send) takes over a hidden warm one and makes it visible.
+  const reveal = () => {
+    const r = running.get(agentId);
+    if (!warm && r?.warm) (r.warm = false), pushEvent(agentId, 'status', { status: 'starting' });
+  };
+  if (running.has(agentId)) return Promise.resolve(reveal());
   let p = starting.get(agentId);
   if (!p) {
-    p = startAgentNow(projectId, agentId).finally(() => starting.delete(agentId));
+    p = startAgentNow(projectId, agentId, warm).finally(() => starting.delete(agentId));
     starting.set(agentId, p);
   }
-  return p;
+  return p.then(reveal);
 }
 
-async function startAgentNow(projectId: string, agentId: string) {
+/**
+ * Starts Claude hidden while the user types, so the first message skips its startup (~10–30 s: plugins, hooks, MCP).
+ * No tokens: Claude makes no API call before a message.
+ */
+export function warmAgent(agentId: string) {
+  const { project, agent } = findAgentAnywhere(agentId);
+  if (running.has(agentId) || starting.has(agentId) || agent.provider !== 'claude') return;
+  // Starting these would create a copy or write an agent file into the repo: leave that to the real start.
+  if ((agent.wantsWorktree && !agent.worktree) || agent.worktree?.missing) return;
+  if (agent.kind !== 'supervisor' && !agent.claudeAgent && !agent.managedFile) return;
+  startAgent(project.id, agentId, true).catch((e) => log('warn', 'agent', 'warm start failed', { agent: agent.name, error: errText(e) }));
+}
+
+/** Ends a hidden warm agent without a trace in the UI. False when the agent isn't warm. */
+export async function discardWarm(agentId: string) {
+  const r = running.get(agentId);
+  if (!r?.warm) return false;
+  running.delete(agentId);
+  await r.handle.stop();
+  log('info', 'agent', 'warm agent discarded', { id: agentId });
+  return true;
+}
+
+const detected = new Set<string>();
+
+async function startAgentNow(projectId: string, agentId: string, warm: boolean) {
   if (running.has(agentId)) return;
   const { project, agent } = findAgent(projectId, agentId);
   const adapter = ADAPTERS[agent.provider];
   if (!adapter) throw new Error(`${agent.provider} is not supported yet`);
   // A turn the app quit in the middle of has no end time: drop it rather than count the downtime.
   if (agent.turnStartedAt) await patchAgent(agent, { turnStartedAt: undefined });
-  await adapter.detect();
-  pushEvent(agentId, 'status', { status: 'starting' });
+  // Detect once per run: it launches the CLI up to 3 times, seconds on every agent start.
+  if (!detected.has(agent.provider) && (await adapter.detect()).installed) detected.add(agent.provider);
+  if (!warm) pushEvent(agentId, 'status', { status: 'starting' });
 
   if (agent.worktree?.missing) throw new Error('This agent’s copy (worktree) is missing. Delete the agent or import the copy again.');
   const { home, repo, sub } = await agentRepo(project, agent);
-  log('info', 'agent', 'start', { agent: agent.name, id: agentId, kind: agent.kind, provider: agent.provider, model: agent.model, claudeAgent: agent.claudeAgent, home, repo, sub, worktree: agent.worktree?.path, wantsWorktree: agent.wantsWorktree, resume: !!agent.claudeSessionId });
+  log('info', 'agent', 'start', { agent: agent.name, id: agentId, kind: agent.kind, provider: agent.provider, model: agent.model, claudeAgent: agent.claudeAgent, home, repo, sub, worktree: agent.worktree?.path, wantsWorktree: agent.wantsWorktree, resume: !!agent.claudeSessionId, warm });
 
   // Agents made in the app get an agent file so they also work as `claude --agent <slug>` (not the supervisor, not imported ones).
   // Agents that already ran (made before managed files) only get one if the plain slug is free, so no duplicate appears.
@@ -270,7 +302,8 @@ async function startAgentNow(projectId: string, agentId: string) {
   const ready = new Promise<void>((res, rej) => ((markReady = res), (failReady = rej)));
   ready.catch(() => undefined);
   if (!nativeName) markReady();
-  running.set(agentId, { handle, ready, projectId });
+  const entry: Running = { handle, ready, projectId, warm };
+  running.set(agentId, entry);
 
   if (nativeName) {
     // The provider makes the copy when it starts: read its real path and branch from git, never guess.
@@ -293,6 +326,14 @@ async function startAgentNow(projectId: string, agentId: string) {
   }
 
   handle.onEvent(async (e) => {
+    // A warm agent is invisible (even a startup error waits for the real start); only its exit is handled.
+    if (entry.warm) {
+      if (e.type !== 'ended') return;
+      if (running.get(agentId) === entry) running.delete(agentId);
+      const wt = findAgentAnywhere(agentId).agent.worktree;
+      if (wt?.createdBy === 'app') await g.unlockWorktree(repo, wt.path);
+      return;
+    }
     send(IPC.event, e);
     track(e);
     logEvent(agent.name, e);
@@ -423,7 +464,7 @@ export async function sendToAgent(agentId: string, text: string, images: ImageIn
   // Show the message right away, not after the agent has finished starting.
   const busy = running.has(agentId) && ['working', 'waiting'].includes(lastStatus.get(agentId) ?? '');
   pushEvent(agentId, 'message', { id: `u-${Date.now()}`, role: 'user', text, ...(busy ? { queued: true } : {}), ...(images.length ? { images: images.length } : {}) });
-  if (!running.has(agentId)) await startAgent(project.id, agentId);
+  await startAgent(project.id, agentId); // also reveals a warm agent
   const r = running.get(agentId)!;
   await r.ready;
   r.handle.send(text, images);
@@ -447,6 +488,7 @@ export function respondPermission(agentId: string, requestId: string, allow: boo
 }
 
 export async function stopAgent(agentId: string, autoClean = true) {
+  if (await discardWarm(agentId)) return;
   log('info', 'agent', 'stop', { id: agentId, autoClean });
   const r = running.get(agentId);
   if (r) {
@@ -472,8 +514,9 @@ export const agentPids = () =>
 /** Stops every running agent (and the subagents running inside them). Returns how many were running. */
 export async function stopAll() {
   const ids = [...running.keys()];
+  const visible = ids.filter((id) => !running.get(id)?.warm).length; // warm ones were never shown as running
   await Promise.all(ids.map((id) => stopAgent(id, false).catch(() => undefined)));
-  return ids.length;
+  return visible;
 }
 
 export async function retrySetup(projectId: string, agentId: string) {
