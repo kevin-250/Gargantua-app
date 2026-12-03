@@ -40,6 +40,24 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: vars.MSIX_IDENTITY != ''
         with: { name: msix-store, path: out/make/msix/**/*.msix, if-no-files-found: error }
+      # Sends the .msix straight to Partner Center as a new submission and submits it for certification, so nothing is
+      # downloaded or uploaded from Kevin's PC. Turn on with the repo variable MSSTORE_PUBLISH=true once the four
+      # MSSTORE_* secrets (Partner Center → Account settings → User management → Microsoft Entra applications) are set.
+      - uses: microsoft/setup-msstore-cli@v1
+        if: startsWith(github.ref, 'refs/tags/v') && vars.MSIX_IDENTITY != '' && vars.MSSTORE_PUBLISH == 'true'
+      - name: Submit the .msix to the Microsoft Store
+        if: startsWith(github.ref, 'refs/tags/v') && vars.MSIX_IDENTITY != '' && vars.MSSTORE_PUBLISH == 'true'
+        shell: pwsh
+        env:
+          TENANT: ${{ secrets.MSSTORE_TENANT_ID }}
+          SELLER: ${{ secrets.MSSTORE_SELLER_ID }}
+          CLIENT: ${{ secrets.MSSTORE_CLIENT_ID }}
+          SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          $msix = (Get-ChildItem out/make/msix -Recurse -Filter *.msix | Select-Object -First 1).FullName
+          # --inputFile: publish this already-built package (the CLI does not rebuild the project).
+          msstore publish . --inputFile $msix --appId 9ND8NHHZ5LDJ
 
   macos:
     runs-on: macos-latest # Apple Silicon
