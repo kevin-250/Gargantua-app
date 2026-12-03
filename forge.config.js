@@ -47,6 +47,8 @@ module.exports = {
               packageDescription: 'Run Claude Code, Codex and other coding agents side by side in one clean view.',
               // MSIX versions need four parts; the Store requires the last one to be 0.
               packageVersion: `${require('./package.json').version}.0`,
+              // The Store rejects MSIX packages whose minimum Windows is 10.0.17134 or older (the tool's default is 14393).
+              packageMinOSVersion: '10.0.17763.0',
             },
           },
         }]
