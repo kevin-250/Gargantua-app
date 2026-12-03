@@ -37,6 +37,17 @@ module.exports = {
           platforms: ['win32'],
           config: {
             sign: false,
+            // Without this the tool looks for an SDK folder named after packageMinOSVersion, which the build machine
+            // doesn't have: use the newest installed Windows SDK that has makeappx.exe.
+            windowsKitPath: (() => {
+              const fs = require('node:fs');
+              const path = require('node:path');
+              const bin = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin';
+              const found = (fs.existsSync(bin) ? fs.readdirSync(bin) : [])
+                .filter((v) => fs.existsSync(path.join(bin, v, 'x64', 'makeappx.exe')))
+                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+              return found.length ? path.join(bin, found[found.length - 1], 'x64') : undefined;
+            })(),
             packageAssets: require('node:path').join(__dirname, 'assets', 'msix'),
             manifestVariables: {
               packageIdentity: process.env.MSIX_IDENTITY,
