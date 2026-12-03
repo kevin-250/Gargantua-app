@@ -140,7 +140,8 @@ async function offer(win: () => BrowserWindow | undefined, busy: () => number) {
 
 /** Every 5 minutes, and right away whenever the PC comes back online. Installed app only (any OS). */
 export function startUpdater(win: () => BrowserWindow | undefined, busy: () => number) {
-  if (!app.isPackaged) return;
+  // Microsoft Store copies are updated by the Store itself (Store rules forbid self-updating).
+  if (!app.isPackaged || process.windowsStore) return;
   let wasOnline = false;
   let last = 0;
   const tick = () => {

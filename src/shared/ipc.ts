@@ -23,7 +23,7 @@ export type ThemeMode = 'system' | 'light' | 'dark';
  * Bump whenever main and renderer must change together. In dev the window hot-reloads but the main
  * process does not, so the renderer compares this with main's copy and offers a restart on mismatch.
  */
-export const API_VERSION = 11;
+export const API_VERSION = 12;
 
 /** Public id of the GitHub OAuth App for "Continue with GitHub" (Device Flow must be on in its settings). Empty = button hidden. */
 export const GITHUB_CLIENT_ID = 'Ov23liGQyq3Ly1DgTiYX';
@@ -93,6 +93,7 @@ export const IPC = {
   listFiles: 'agent:list-files',
   githubStart: 'github:start',
   githubWait: 'github:wait',
+  reviewDemo: 'app:review-demo',
 } as const;
 
 /** A coding-agent CLI process running on this PC (Running agents list). */
@@ -158,6 +159,8 @@ export interface GargantuaApi {
   githubStart(): Promise<{ userCode: string }>;
   /** Step 2: resolves with the user's GitHub name and primary verified email once they approve. */
   githubWait(): Promise<{ name: string; email: string }>;
+  /** Restarts the app into the demo workspace (own data folder): the hidden reviewer shortcut on the sign-in screen. */
+  reviewDemo(): Promise<void>;
   openDataFolder(): Promise<void>;
   /** Sends a bug report, idea or question to the developer (with the saved email, so they can reply). */
   reportProblem(r: { type: 'bug' | 'idea' | 'question' | 'other'; message: string }): Promise<void>;

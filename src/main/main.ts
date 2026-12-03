@@ -1,4 +1,4 @@
-import { demoMode, playDemo, seedDemo } from './demo';
+import { demoMode, playDemo, REVIEW_DEMO, seedDemo } from './demo';
 import type { ImageInput } from '../shared/events';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import { existsSync } from 'node:fs';
@@ -37,6 +37,8 @@ if (started) app.quit();
 app.setName('Gargantua');
 // Dev only: point at a separate data folder (e.g. to try onboarding as a new user).
 if (!app.isPackaged && process.env.GARGANTUA_USER_DATA) app.setPath('userData', process.env.GARGANTUA_USER_DATA);
+// The reviewer demo never touches the user's real workspaces or settings.
+if (REVIEW_DEMO) app.setPath('userData', `${app.getPath('userData')}-review-demo`);
 app.setAppUserModelId('Gargantua');
 // No File/Edit/View menu bar.
 Menu.setApplicationMenu(null);
@@ -174,7 +176,7 @@ async function registerIfPending() {
 
 /** One anonymous "installed" ping (install id, version, OS; no personal data) on first launch, retried until accepted. */
 async function installPingIfDue() {
-  if (store().installPingAt || (!app.isPackaged && !DEV_API)) return;
+  if (store().installPingAt || demoMode || (!app.isPackaged && !DEV_API)) return;
   try {
     await postJson(`${API}/install`, heartbeatPayload(store(), app.getVersion(), osName()));
     store().installPingAt = Date.now();
@@ -262,6 +264,12 @@ handle(IPC.githubWait, async () => {
     );
   }
   return { name: u.name, email: u.email };
+});
+
+// Hidden shortcut on the sign-in screen (for Microsoft Store reviewers): restart into the demo workspace.
+handle(IPC.reviewDemo, () => {
+  app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--onboarding'), '--review-demo'] });
+  app.exit(0);
 });
 
 handle(IPC.resetOnboarding, async () => {
@@ -523,7 +531,7 @@ app.whenReady().then(async () => {
   if (PREPARE) return prepareAndExit();
   await loadShellPath(); // macOS/Linux: the login shell's PATH, so claude, npm and git are found
   await loadStore();
-  showOnboarding = FORCE_ONBOARDING || (app.isPackaged && needsOnboarding());
+  showOnboarding = FORCE_ONBOARDING || (app.isPackaged && !demoMode && needsOnboarding());
   void installPingIfDue();
   void registerIfPending();
   void heartbeatIfDue();

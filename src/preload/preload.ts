@@ -17,6 +17,7 @@ const api: GargantuaApi = {
   resetOnboarding: () => invoke(IPC.resetOnboarding),
   githubStart: () => invoke(IPC.githubStart),
   githubWait: () => invoke(IPC.githubWait),
+  reviewDemo: () => invoke(IPC.reviewDemo),
   openDataFolder: () => invoke(IPC.openDataFolder),
   reportProblem: (r) => invoke(IPC.reportProblem, r),
   improveAgent: (d) => invoke(IPC.improveAgent, d),

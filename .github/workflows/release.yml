@@ -27,6 +27,19 @@ jobs:
         run: installer\build-installer.bat
       - uses: actions/upload-artifact@v5
         with: { name: windows, path: out/installer/*.exe, if-no-files-found: error }
+      # Microsoft Store package (unsigned: the Store signs it), from the same packaged app. Upload it in Partner Center;
+      # it is not added to the GitHub release (an unsigned MSIX can't be installed by double-click).
+      # Needs the repo variables MSIX_IDENTITY, MSIX_PUBLISHER, MSIX_PUBLISHER_DISPLAY_NAME (Partner Center → Product identity).
+      - name: Build the Microsoft Store package (.msix)
+        if: vars.MSIX_IDENTITY != ''
+        env:
+          MSIX_IDENTITY: ${{ vars.MSIX_IDENTITY }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: npx electron-forge make --platform=win32 --arch=x64 --targets=@electron-forge/maker-msix --skip-package
+      - uses: actions/upload-artifact@v5
+        if: vars.MSIX_IDENTITY != ''
+        with: { name: msix-store, path: out/make/msix/**/*.msix, if-no-files-found: error }
 
   macos:
     runs-on: macos-latest # Apple Silicon

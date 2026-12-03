@@ -29,6 +29,28 @@ module.exports = {
     },
     // Fedora (.rpm) and Arch (.pkg.tar.zst) are built with fpm from the packaged app in CI (.github/workflows/release.yml):
     // Forge's rpm maker breaks on current rpmbuild ("cp: cannot stat 'usr/*'").
+    // Microsoft Store package. Unsigned on purpose: the Store signs it. The identity comes from Partner Center
+    // (Product identity page) through the MSIX_* repo variables, so the maker only runs when they are set.
+    ...(process.env.MSIX_IDENTITY
+      ? [{
+          name: '@electron-forge/maker-msix',
+          platforms: ['win32'],
+          config: {
+            sign: false,
+            packageAssets: require('node:path').join(__dirname, 'assets', 'msix'),
+            manifestVariables: {
+              packageIdentity: process.env.MSIX_IDENTITY,
+              publisher: process.env.MSIX_PUBLISHER.replace(/^CN=/, ''),
+              publisherDisplayName: process.env.MSIX_PUBLISHER_DISPLAY_NAME,
+              packageDisplayName: 'Argus',
+              appDisplayName: 'Argus',
+              packageDescription: 'Run Claude Code, Codex and other coding agents side by side in one clean view.',
+              // MSIX versions need four parts; the Store requires the last one to be 0.
+              packageVersion: `${require('./package.json').version}.0`,
+            },
+          },
+        }]
+      : []),
   ],
   hooks: {
     // The UI is English only: drop Chromium's other 54 locale packs (~44 MB).

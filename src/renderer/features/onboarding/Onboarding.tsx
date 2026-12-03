@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Check, Copy, FolderPlus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
+import { cn, modKey } from '@/lib/utils';
 import mascot from '../../assets/mascot.webp';
 import logo from '../../assets/argus-logo.webp';
 import type { ProviderId } from '../../../shared/events';
@@ -67,6 +67,11 @@ export function Onboarding({ theme, setTheme }: { theme: ThemeMode; setTheme: (t
 
   // Enter = Next anywhere in the card, except on plain buttons (they do their own thing).
   const onKeyDown = (e: KeyboardEvent) => {
+    // Hidden, for Microsoft Store reviewers (written in the certification notes): Ctrl+Shift+D opens the demo workspace.
+    if (step === 0 && modKey(e.nativeEvent) && e.shiftKey && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      return void window.gargantua.reviewDemo();
+    }
     const t = e.target as HTMLElement;
     if (e.key !== 'Enter' || (t.tagName === 'BUTTON' && !t.getAttribute('role'))) return;
     e.preventDefault();

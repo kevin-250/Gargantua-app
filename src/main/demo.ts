@@ -8,11 +8,12 @@ import type { AgentRecord, ProjectRecord } from '../shared/model';
 import { saveStore, store } from './store';
 
 /**
- * Dev-only demo (GARGANTUA_DEMO=1, never in a packaged build): a fake workspace whose agents show every state,
- * glow, toast and bell entry without running a real agent. Run it with GARGANTUA_USER_DATA pointing at a
- * throwaway folder so real workspaces are never touched.
+ * Demo: a fake workspace whose agents show every state, glow, toast and bell entry without running a real agent.
+ * Dev: GARGANTUA_DEMO=1 (with GARGANTUA_USER_DATA pointing at a throwaway folder).
+ * Store reviewers: a hidden shortcut on the sign-in screen relaunches with --review-demo, in its own data folder.
  */
-export const demoMode = !app.isPackaged && !!process.env.GARGANTUA_DEMO;
+export const REVIEW_DEMO = process.argv.includes('--review-demo');
+export const demoMode = (!app.isPackaged && !!process.env.GARGANTUA_DEMO) || REVIEW_DEMO;
 
 const ID = 'demo-shop';
 const agent = (id: string, name: string, role: string, envId?: string): AgentRecord => ({
