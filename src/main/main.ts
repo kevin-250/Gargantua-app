@@ -172,6 +172,19 @@ async function registerIfPending() {
   }
 }
 
+/** One anonymous "installed" ping (install id, version, OS; no personal data) on first launch, retried until accepted. */
+async function installPingIfDue() {
+  if (store().installPingAt || (!app.isPackaged && !DEV_API)) return;
+  try {
+    await postJson(`${API}/install`, heartbeatPayload(store(), app.getVersion(), osName()));
+    store().installPingAt = Date.now();
+    await saveStore();
+    log('info', 'telemetry', 'install ping sent');
+  } catch (e) {
+    log('warn', 'telemetry', 'install ping failed; will retry next launch', { error: errText(e) });
+  }
+}
+
 let beating = false;
 /** Once-a-day check-in for daily active users. Dev builds send it only to a test server, so dev launches never count. */
 async function heartbeatIfDue() {
@@ -240,6 +253,14 @@ let lastGithub: { email: string; profile: GithubProfile } | undefined;
 handle(IPC.githubWait, async () => {
   const u = await githubWait();
   lastGithub = { email: u.email.toLowerCase(), profile: u.profile };
+  // Register now, not only at the end of onboarding, so people who stop on a later step still show in the admin.
+  if (app.isPackaged || DEV_API) {
+    const data = { installId: store().installId, settings: { ...store().settings, email: u.email, userName: u.name }, onboarding: { done: false, github: u.profile } };
+    void postJson(`${API}/register`, registerPayload(data, app.getVersion(), osName())).then(
+      () => log('info', 'onboarding', 'registered at sign-in'),
+      (e) => log('warn', 'onboarding', 'register at sign-in failed (sent again at the end)', { error: errText(e) }),
+    );
+  }
   return { name: u.name, email: u.email };
 });
 
@@ -503,6 +524,7 @@ app.whenReady().then(async () => {
   await loadShellPath(); // macOS/Linux: the login shell's PATH, so claude, npm and git are found
   await loadStore();
   showOnboarding = FORCE_ONBOARDING || (app.isPackaged && needsOnboarding());
+  void installPingIfDue();
   void registerIfPending();
   void heartbeatIfDue();
   // An app left open past midnight still checks in for the new day.

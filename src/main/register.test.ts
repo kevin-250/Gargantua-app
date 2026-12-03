@@ -9,7 +9,14 @@ const extra = { providers: ['claude', 'codex'], firstWorkspace: true } as never;
 
 test('payload trims and lowercases the email and carries the answers', () => {
   const p = registerPayload({ installId: 'id-1', settings, onboarding: { done: true, completedAt: 1, extra } }, '1.0.0', 'Windows 11 Pro (10.0.26300)');
-  assert.deepEqual(p, { app: 'gargantua', installId: 'id-1', version: '1.0.0', os: 'Windows 11 Pro (10.0.26300)', email: 'me@example.com', name: undefined, theme: 'dark', extra, github: undefined, signIn: 'email' });
+  assert.deepEqual(p, { app: 'gargantua', installId: 'id-1', version: '1.0.0', os: 'Windows 11 Pro (10.0.26300)', email: 'me@example.com', name: undefined, theme: 'dark', extra, github: undefined, signIn: 'email', onboarded: true });
+});
+
+test('signed in but not finished: onboarded false, GitHub profile and empty answers', () => {
+  const p = registerPayload({ installId: 'id-1', settings, onboarding: { done: false, github: { login: 'octo' } } }, '1.0.0', 'Win');
+  assert.equal(p.onboarded, false);
+  assert.equal(p.signIn, 'github');
+  assert.deepEqual(p.extra, {});
 });
 
 test('pending only for a finished, unconfirmed onboarding', () => {

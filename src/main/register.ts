@@ -15,6 +15,8 @@ export function registerPayload(data: Pick<StoreData, 'installId' | 'settings' |
     extra: data.onboarding?.extra ?? ({} as OnboardingExtra),
     github: data.onboarding?.github,
     signIn: data.onboarding?.github ? 'github' : 'email',
+    // Sent once right after GitHub sign-in (false) and again when onboarding is finished (true): shows where people stop.
+    onboarded: !!data.onboarding?.done,
   };
 }
 

@@ -141,6 +141,8 @@ export type StoreData = {
   installId?: string;
   /** Local day (YYYY-MM-DD) of the last accepted daily check-in. */
   lastHeartbeat?: string;
+  /** When the server accepted the one anonymous "installed" ping (first launch, before onboarding). */
+  installPingAt?: number;
   seenFeatures: string[];
   /** Notification bell, newest first, capped (shared/attention.ts). */
   bell?: import('./attention').BellEntry[];
