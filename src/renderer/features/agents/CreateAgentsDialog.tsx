@@ -17,7 +17,7 @@ import { WizardSteps } from '@/components/wizard-steps';
 import { AGENT_TOOLS, agentFile } from '../../../shared/agentFile';
 import type { AgentRecord, ProjectScan, SetupInfo } from '../../../shared/model';
 import type { ProviderId } from '../../../shared/events';
-import { errMsg, isSupervisor, newId, supervisorFor, uiLog, useApp } from '../../state';
+import { errMsg, isSupervisor, newId, supervisorFor, uiLog, useApp, useModelName } from '../../state';
 
 type Draft = { name: string; role: string; instructions: string; model: string; tools: string[]; provider: ProviderId };
 const STEPS = ['Agents', 'Roles', 'Options', 'Review'];
@@ -29,6 +29,7 @@ type Fields = Pick<Draft, 'role' | 'instructions' | 'model' | 'tools'>;
 
 /** Role and model; with `more` (Edit agent) also what it should do and tool limits. */
 export function AgentFields({ id, value: d, models, onChange, more }: { id: string; value: Fields; models: string[]; onChange: (p: Partial<Fields>) => void; more?: boolean }) {
+  const modelName = useModelName();
   return (
     <>
       <div className="space-y-1.5">
@@ -43,9 +44,9 @@ export function AgentFields({ id, value: d, models, onChange, more }: { id: stri
         <div className="space-y-1.5">
           <Label htmlFor={`model-${id}`}>Model</Label>
           <Select value={d.model} onValueChange={(v) => onChange({ model: v })}>
-            <SelectTrigger id={`model-${id}`} className="w-32"><SelectValue /></SelectTrigger>
+            <SelectTrigger id={`model-${id}`} className="w-48"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {models.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+              {models.map((m) => <SelectItem key={m} value={m}>{modelName(m)}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>

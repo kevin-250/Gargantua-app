@@ -35,6 +35,8 @@ export interface AgentHandle {
   interrupt(): Promise<void>;
   /** Changes the permission mode of the running session (Claude only). */
   setPermissionMode?(mode: PermissionMode): Promise<void>;
+  /** Switches the running session's model (Claude only); others pick it up on the next start. */
+  setModel?(model: string): Promise<void>;
   stop(): Promise<void>;
   /** PID of the CLI process, once spawned. */
   pid(): number | undefined;

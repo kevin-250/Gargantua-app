@@ -11,6 +11,8 @@ AppId={{FF2EDC5D-2B05-4E6D-9E9A-810D0C7EE8E4}
 AppName=Argus
 AppVersion={#AppVersion}
 AppVerName=Argus {#AppVersion}
+; Windows Settings > Apps shows this name; the version has its own line there.
+UninstallDisplayName=Argus
 AppPublisher=kevin-250
 VersionInfoVersion={#AppVersion}
 PrivilegesRequired=lowest

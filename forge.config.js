@@ -25,7 +25,7 @@ module.exports = {
     },
     {
       name: '@electron-forge/maker-deb',
-      config: { options: { icon: 'assets/icon.png', categories: ['Development'], homepage: 'https://github.com/kevin-250/Gargantua-app' } },
+      config: { options: { name: 'gargantua', icon: 'assets/icon.png', categories: ['Development'], homepage: 'https://github.com/kevin-250/Gargantua-app' } },
     },
     // Fedora (.rpm) and Arch (.pkg.tar.zst) are built with fpm from the packaged app in CI (.github/workflows/release.yml):
     // Forge's rpm maker breaks on current rpmbuild ("cp: cannot stat 'usr/*'").

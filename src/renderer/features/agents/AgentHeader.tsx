@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileDiff, GitBranch, GitMerge, History, Maximize2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, Square, SquareTerminal, Trash2 } from 'lucide-react';
+import { Check, Cpu, FileDiff, GitBranch, GitMerge, History, Maximize2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, Square, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DiffView } from '@/components/DiffView';
 import { patchFiles } from '@/lib/diff';
@@ -22,7 +22,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import type { Changes, PastSession, PermissionMode } from '../../../shared/model';
 import { MODES } from '../shell/SettingsDialog';
 import type { Agent } from '../../model';
-import { errMsg, useApp, useProject } from '../../state';
+import { errMsg, useApp, useModelName, useProject } from '../../state';
 import { SkillIcon, StatusDot, statusLabel, useWorkTime } from './bits';
 import { SkillsDialog } from './SkillsDialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -122,7 +122,8 @@ function DeleteCopyDialog({ agent, open, onClose }: { agent: Agent; open: boolea
 }
 
 export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: () => void }) {
-  const { actions } = useApp();
+  const { actions, providers } = useApp();
+  const modelName = useModelName();
   const project = useProject();
   const [changes, setChanges] = useState<Changes | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -240,6 +241,16 @@ export function AgentHeader({ agent, onMaximise }: { agent: Agent; onMaximise?: 
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
             )}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger><Cpu /> Model: {modelName(agent.model)}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={agent.model} onValueChange={(model) => actions.editAgent(agent.id, { model })}>
+                  {(providers.find((p) => p.id === agent.provider)?.models ?? ['default']).map((m) => (
+                    <DropdownMenuRadioItem key={m} value={m}>{modelName(m)}</DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             {/* Skill filter and ponytail are Claude Agent SDK / Claude plugin features. */}
             {agent.provider === 'claude' && (
               <DropdownMenuItem onSelect={() => setSkillsOpen(true)}>

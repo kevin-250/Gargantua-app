@@ -73,6 +73,30 @@ let claudePath: string | undefined;
  * Null when plan limits don't apply (API key, Bedrock…) or Claude isn't installed.
  */
 export async function claudeLimits(): Promise<Payloads['limits'] | null> {
+  return askIdle(async (q) => {
+    // shortcut: experimental SDK API; if a release renames it this throws and the bar keeps its last values until the next turn.
+    const r = await q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
+    const windows = [r.rate_limits?.five_hour, r.rate_limits?.seven_day].flatMap((w) =>
+      w?.utilization == null ? [] : [{ used: Math.round(w.utilization), resetsAt: w.resets_at ? Date.parse(w.resets_at) : undefined }],
+    );
+    return windows.length ? { windows } : null;
+  });
+}
+
+let models: Promise<{ value: string; displayName: string }[] | null> | undefined;
+/** The models this account can use (Opus 5.5, Sonnet 5.5…), from Claude itself so new ones show up without a release. Asked once per run (~5 s). */
+export function claudeModels() {
+  return (models ??= askIdle((q) => q.supportedModels()).then(
+    (m) => (m?.length ? m : ((models = undefined), null)),
+    (e) => {
+      models = undefined; // ask again next time
+      throw e;
+    },
+  ));
+}
+
+/** Asks an idle Claude session one question (no message sent, no tokens). Null when Claude isn't installed. */
+async function askIdle<T>(ask: (q: ReturnType<typeof query>) => Promise<T>, ms = 30_000): Promise<T | null> {
   if (!claudePath && !(await claudeAdapter.detect()).installed) return null;
   const abort = new AbortController();
   // A prompt stream that never sends anything: the session only answers the usage request.
@@ -88,14 +112,9 @@ export async function claudeLimits(): Promise<Payloads['limits'] | null> {
       spawnClaudeCodeProcess: (o) => spawn(o.command, o.args, { cwd: o.cwd, env: o.env, signal: o.signal, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }),
     },
   });
-  const timeout = setTimeout(() => abort.abort(), 30_000);
+  const timeout = setTimeout(() => abort.abort(), ms);
   try {
-    // shortcut: experimental SDK API; if a release renames it this throws and the bar keeps its last values until the next turn.
-    const r = await q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
-    const windows = [r.rate_limits?.five_hour, r.rate_limits?.seven_day].flatMap((w) =>
-      w?.utilization == null ? [] : [{ used: Math.round(w.utilization), resetsAt: w.resets_at ? Date.parse(w.resets_at) : undefined }],
-    );
-    return windows.length ? { windows } : null;
+    return await ask(q);
   } finally {
     clearTimeout(timeout);
     abort.abort();
@@ -300,6 +319,9 @@ export const claudeAdapter: AgentAdapter = {
       },
       async setPermissionMode(mode) {
         await q.setPermissionMode(mode as never);
+      },
+      async setModel(model) {
+        await q.setModel(model === 'default' ? undefined : model);
       },
       async interrupt() {
         interrupted = true;

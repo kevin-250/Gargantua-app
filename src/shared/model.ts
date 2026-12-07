@@ -165,6 +165,8 @@ export type ProviderStatus = {
   version?: string;
   path?: string;
   models: string[];
+  /** Display names by model value ("opus" → "Opus 5.5"), when the CLI reports them. */
+  modelNames?: Record<string, string>;
   installCommand?: string;
   /** The CLI's official source page, to read and download it yourself. */
   repo?: string;

@@ -12,7 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ProviderId } from '../../../shared/events';
 import type { ThemeMode } from '../../../shared/ipc';
 import type { PermissionMode, ProviderStatus, RecommendedPlugin, SkillInfo } from '../../../shared/model';
-import { errMsg, useApp, type SettingsTab } from '../../state';
+import { errMsg, useApp, useModelName, type SettingsTab } from '../../state';
 import { ProviderLogo } from '../agents/bits';
 import { toast } from 'sonner';
 
@@ -277,6 +277,7 @@ function ReportProblem({ email }: { email: string }) {
 
 export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme: (t: ThemeMode) => void }) {
   const { settings, settingsData: s, providers, usage, version, actions } = useApp();
+  const modelName = useModelName();
   if (!s) return null;
   const usable = providers.filter((p) => p.installed && p.supported);
   const models = providers.find((p) => p.id === s.defaultProvider)?.models ?? ['default'];
@@ -366,9 +367,9 @@ export function SettingsDialog({ theme, setTheme }: { theme: ThemeMode; setTheme
               </Row>
               <Row title="Default model">
                 <Select value={s.defaultModel} onValueChange={(v) => actions.saveSettings({ defaultModel: v })}>
-                  <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {models.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                    {models.map((m) => <SelectItem key={m} value={m}>{modelName(m)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Row>

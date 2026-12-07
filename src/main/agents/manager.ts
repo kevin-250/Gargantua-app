@@ -14,7 +14,7 @@ import * as g from '../git';
 import { runSetup, runTeardown, type SetupEnv } from '../setup';
 import { addUsage, saveStore, store } from '../store';
 import { openTerminal } from '../platform';
-import { claudeAdapter, claudeLimits, killTree } from './claude';
+import { claudeAdapter, claudeLimits, claudeModels, killTree } from './claude';
 import { codexAdapter } from './codex';
 import { geminiAdapter } from './gemini';
 import { errText, log } from '../log';
@@ -97,8 +97,12 @@ export function refreshLimits() {
 
 export async function detectProviders(): Promise<ProviderStatus[]> {
   await claudeAdapter.detect(); // also remembers claude.exe's path for the SDK
-  return Promise.all(
-    PROVIDERS.map(async (info) => ({ ...(await detectProvider(info)), supported: !!ADAPTERS[info.id], installCommand: info.installCommand, repo: info.repo })),
+  const [list, models] = await Promise.all([
+    Promise.all(PROVIDERS.map(async (info) => ({ ...(await detectProvider(info)), supported: !!ADAPTERS[info.id], installCommand: info.installCommand, repo: info.repo }))),
+    claudeModels().catch((e) => (log('warn', 'provider', 'claude models failed', { error: errText(e) }), null)),
+  ]);
+  return list.map((p) =>
+    p.id === 'claude' && models ? { ...p, models: models.map((m) => m.value), modelNames: Object.fromEntries(models.map((m) => [m.value, m.displayName])) } : p,
   );
 }
 
@@ -697,6 +701,14 @@ export async function setPermissionMode(agentId: string, mode: PermissionMode) {
   await patchAgent(agent, { permissionMode: mode });
   await running.get(agentId)?.handle.setPermissionMode?.(mode);
   log('info', 'agent', 'permission mode', { agent: agent.name, mode, live: running.has(agentId) });
+}
+
+/** Applies a saved model change to the agent's running session right away (no restart). */
+export async function setModel(agentId: string, model: string) {
+  const r = running.get(agentId);
+  if (!r || r.warm || !r.handle.setModel) return; // a warm agent is discarded on save; a stopped one starts with the new model
+  await r.handle.setModel(model);
+  log('info', 'agent', 'model', { id: agentId, model });
 }
 
 /** Running agents in the middle of a turn (working, or waiting on the user). */

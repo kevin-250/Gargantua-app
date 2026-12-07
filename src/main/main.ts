@@ -298,6 +298,7 @@ handle(IPC.saveProjects, async (incoming) => {
       const next: AgentRecord = { ...a, worktree: old.worktree, claudeSessionId: old.claudeSessionId, slot: old.slot, managedFile: old.managedFile, cwd: old.worktree ? old.cwd : home };
       // A hidden warm agent started with the old settings: drop it, the next keystroke starts a fresh one.
       if (WARM_KEYS.some((k) => JSON.stringify(old[k]) !== JSON.stringify(next[k])) || prevPonytail.get(p.id) !== p.ponytail) void agents.discardWarm(a.id);
+      if (old.model !== next.model) agents.setModel(a.id, next.model).catch((e) => log('warn', 'agent', 'model switch failed', { id: a.id, error: errText(e) }));
       // Keep Gargantua's own agent file in step with edits (rename, role, model, tools). The slug stays, so sessions still match.
       const slug = old.managedFile;
       if (slug)

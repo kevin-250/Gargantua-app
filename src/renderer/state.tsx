@@ -387,7 +387,7 @@ function useAppState() {
     setPonytail: (id: string, ponytail: PonytailLevel | undefined) => updateAgent(id, (a) => ({ ...a, ponytail })),
     setWorkspacePonytail: (pid: string, ponytail: PonytailLevel) => updateProject(pid, (p) => ({ ...p, ponytail })),
     /** Saving syncs the agent's own .claude/agents file in main (only files Gargantua wrote). */
-    editAgent: (id: string, patch: Pick<AgentRecord, 'name' | 'role' | 'instructions' | 'model' | 'tools'>) => updateAgent(id, (a) => ({ ...a, ...patch })),
+    editAgent: (id: string, patch: Partial<Pick<AgentRecord, 'name' | 'role' | 'instructions' | 'model' | 'tools'>>) => updateAgent(id, (a) => ({ ...a, ...patch })),
     async restartAgent(id: string) {
       if (!project) return;
       await api().stop(id).catch(() => undefined);
@@ -581,6 +581,12 @@ export function runsOf(project: Project, agent: Agent) {
     .filter((o) => o.id !== agent.id)
     .flatMap((o) => Object.values(o.runs ?? {}).filter((r) => r.agentType === type).map((r) => ({ run: r, owner: o })))
     .reverse();
+}
+
+/** "opus" → "Opus 5.5", from the names the CLI reported; unknown values show as they are. */
+export function useModelName() {
+  const { providers } = useApp();
+  return (m: string) => providers.find((p) => p.modelNames?.[m])?.modelNames?.[m] ?? m;
 }
 
 /** For components that only render inside an open workspace. */
